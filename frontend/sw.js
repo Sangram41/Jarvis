@@ -1,6 +1,6 @@
-const CACHE_NAME = 'jarvis-hud-v3.0';
+const CACHE_NAME = 'jarvis-stark-v4.0';
 const SHELL_ASSETS = [
-  '/', '/index.html', '/style.css?v=3.0', '/script.js?v=3.0', '/orb.js?v=3.0',
+  '/', '/index.html', '/style.css?v=4.0', '/script.js?v=4.0', '/orb.js?v=4.0',
   '/viewer.html', '/manifest.json', '/icon.svg',
   '/fonts/doto.woff2', '/fonts/martian-mono.woff2'
 ];
@@ -20,7 +20,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET') return;
-  if (/^\/(chat|tasks|stt|tts|health|voices|mail|caller)/.test(url.pathname)) return;
+  if (/^\/(chat|tasks|stt|tts|health|voices|mail|caller|intel|auth|sync|security)/.test(url.pathname)) return;
   event.respondWith(
     fetch(event.request)
       .then((res) => {
