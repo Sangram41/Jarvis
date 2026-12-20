@@ -1,242 +1,333 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <!-- ============================================================
-         META TAGS & PAGE CONFIGURATION
-         These tags control how the page is displayed and behaves
-         across different devices, especially mobile.
-         ============================================================ -->
-
-    <!-- Character encoding: UTF-8 ensures proper display of international
-         characters (accents, emoji, non-Latin scripts). -->
-    <meta charset="UTF-8">
-
-    <!-- VIEWPORT: Critical for responsive design on mobile devices.
-         - width=device-width: Match the screen width of the device
-         - initial-scale=1.0: No zoom on load (1:1 pixel ratio)
-         - maximum-scale=1.0, user-scalable=no: Prevents pinch-zoom
-           (useful for app-like experiences where zoom would break layout)
-         - viewport-fit=cover: Extends content into the "safe area" on
-           iOS devices with notches (iPhone X+). Without this, content
-           would stop at the notch edges, leaving awkward gaps. -->
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-
-    <!-- APPLE-MOBILE-WEB-APP-CAPABLE: When "Add to Home Screen" is used
-         on iOS, this makes the page open in standalone mode (no Safari
-         UI bars). The page looks and feels like a native app. -->
-    <meta name="apple-mobile-web-app-capable" content="yes">
-
-    <!-- APPLE-MOBILE-WEB-APP-STATUS-BAR-STYLE: Controls the iOS status
-         bar appearance in standalone mode. "black-translucent" makes
-         the status bar transparent so content can extend underneath. -->
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-
-    <!-- THEME-COLOR: Sets the browser chrome color (address bar on
-         mobile Chrome, status bar on Android). Creates a cohesive
-         look when the page loads. -->
-    <meta name="theme-color" content="#050510">
-
-    <title>J.A.R.V.I.S</title>
-
-    <!-- GOOGLE FONTS: Loads Poppins with multiple weights (300-700).
-         display=swap prevents invisible text while font loads (FOUT
-         instead of FOIT). The font gives the UI a modern, clean look. -->
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#03080d" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <title>J.A.R.V.I.S // TACTICAL HUD v2</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Orbitron:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css?v=2.1" />
 </head>
 <body>
-    <!-- ============================================================
-         APP LAYOUT STRUCTURE (Single-Page, Vanilla HTML)
-         This is a single-page application with NO framework (React,
-         Vue, etc.). Everything is plain HTML + CSS + JS. The layout
-         follows a vertical stack: orb (background) -> header ->
-         chat area -> input bar.
-         ============================================================ -->
+  <div class="hud-grid-bg"></div>
+  <div class="hud-scanlines"></div>
+  <div id="orb-container"></div>
 
-    <div class="app">
-        <!-- ORB-CONTAINER: A full-screen WebGL canvas that renders an
-             animated 3D orb as the background. It sits behind all other
-             content. The OrbRenderer class (from orb.js) initializes
-             and animates this. It's purely decorative—no interaction. -->
-        <div id="orb-container"></div>
+  <div class="hud-shell">
+    <!-- TOP TACTICAL HEADER -->
+    <header class="hud-header glass-hud">
+      <div class="hud-brand">
+        <div class="hud-reactor-dot"></div>
+        <div>
+          <h1 class="hud-logo">J.A.R.V.I.S <span class="hud-ver">v2.0</span></h1>
+          <div class="hud-sub">JUST A RATHER VERY INTELLIGENT SYSTEM</div>
+        </div>
+      </div>
 
-        <!-- ============================================================
-             HEADER
-             Contains: logo/tagline, mode switch (General vs Realtime),
-             connection status badge, and new chat button.
-             ============================================================ -->
-        <header class="header glass-panel">
-            <div class="header-left">
-                <h1 class="logo">J.A.R.V.I.S</h1>
-                <span class="tagline">Just A Rather Very Intelligent System</span>
+      <div class="hud-mode-switch" id="mode-switch" title="Routing Engine Mode">
+        <button class="mode-pill active" data-mode="jarvis" id="btn-jarvis">AUTO BRAIN</button>
+        <button class="mode-pill" data-mode="general" id="btn-general">GENERAL</button>
+        <button class="mode-pill" data-mode="realtime" id="btn-realtime">REALTIME</button>
+      </div>
+
+      <div class="hud-telemetry">
+        <span class="badge-pill" id="privacy-pill" title="Chat history saved locally on this device only">
+          <span class="dot-cyan"></span> LOCAL VAULT
+        </span>
+        <span class="badge-pill" id="status-badge">
+          <span class="status-dot" id="status-dot"></span>
+          <span id="status-text">LINKING...</span>
+        </span>
+        <button class="hud-icon-btn" id="telemetry-toggle" title="Toggle Brain Telemetry">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        </button>
+        <button class="hud-icon-btn" id="new-chat-btn" title="New Session">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- MAIN BODY: LEFT NAV + SUB-PAGES + RIGHT TELEMETRY -->
+    <div class="hud-workspace">
+      <!-- SUB-PAGE NAVIGATION RAIL -->
+      <nav class="hud-nav glass-hud" aria-label="HUD Sub-pages">
+        <button class="nav-tab active" data-page="console" id="nav-console">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+          <span>CONSOLE</span>
+        </button>
+        <button class="nav-tab" data-page="vision" id="nav-vision">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          <span>VISION LAB</span>
+        </button>
+        <button class="nav-tab" data-page="radar" id="nav-radar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          <span>RADAR</span>
+        </button>
+        <button class="nav-tab" data-page="vault" id="nav-vault">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <span>VAULT / SYS</span>
+        </button>
+        <div class="nav-spacer"></div>
+        <button class="nav-tab install-btn" id="install-pwa-btn" style="display:none;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>INSTALL</span>
+        </button>
+      </nav>
+
+      <!-- SUB-PAGE CONTAINER -->
+      <main class="hud-pages">
+        <!-- PAGE 1: CONSOLE (CHAT & VOICE) -->
+        <section class="hud-page active" id="page-console">
+          <div class="chat-scroll" id="chat-messages">
+            <div class="welcome-hud" id="welcome-screen">
+              <div class="welcome-ring"></div>
+              <div class="welcome-kicker">SYSTEM CORE READY // ENCRYPTED LOCAL VAULT</div>
+              <h2 class="welcome-title" id="welcome-title">GOOD AFTERNOON.</h2>
+              <p class="welcome-desc">Voice, Live Web Radar, Vision Optics, Background Tasks &amp; Browser Actions at your command.</p>
+              <div class="quick-grid">
+                <button class="hud-chip" data-msg="What can you do?">[?] CAPABILITIES</button>
+                <button class="hud-chip" data-msg="Give me today's top tech news">[*] LIVE TECH INTEL</button>
+                <button class="hud-chip" data-msg="Open YouTube for me">[>] LAUNCH YOUTUBE</button>
+                <button class="hud-chip" data-msg="Generate an image of a futuristic cyberpunk command room">[+] GENERATE ART</button>
+                <button class="hud-chip" data-msg="Write a clean Python FastAPI starter script">[#] WRITE CODE</button>
+                <button class="hud-chip" data-action="open-vision">[O] SCAN CAMERA / SCREEN</button>
+              </div>
             </div>
-            <div class="header-center">
-                <!-- MODE SWITCH: Toggle between "General" (text chat) and
-                     "Realtime" (voice/streaming). The .mode-slider div
-                     slides left/right via JavaScript to indicate the
-                     active mode. Both buttons share the same container
-                     so the slider can animate between them. -->
-                <div class="mode-switch" id="mode-switch">
-                    <div class="mode-slider" id="mode-slider"></div>
-                    <!-- SVG ICON STRUCTURE: All icons use viewBox="0 0 24 24"
-                         (24x24 coordinate system) so they scale cleanly at
-                         any size. fill="none" + stroke="currentColor" gives
-                         outline style; stroke-width, stroke-linecap, and
-                         stroke-linejoin control line appearance. -->
-                    <button class="mode-btn active" data-mode="general" id="btn-general">
-                        <!-- Chat bubble icon: represents text/conversation mode -->
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-                        </svg>
-                        General
-                    </button>
-                    <button class="mode-btn" data-mode="realtime" id="btn-realtime">
-                        <!-- Globe/globe-wave icon: represents real-time/voice mode -->
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
-                        </svg>
-                        Realtime
-                    </button>
-                </div>
-            </div>
-            <div class="header-right">
-                <!-- STATUS BADGE: Shows connection state (Online/Offline).
-                     The .status-dot is typically green when connected,
-                     red/gray when disconnected. Updated by script.js. -->
-                <div class="status-badge" id="status-badge">
-                    <span class="status-dot"></span>
-                    <span class="status-text">Online</span>
-                </div>
-                <!-- NEW CHAT: Clears the conversation and starts fresh. -->
-                <!-- SEARCH RESULTS: Toggle to show Tavily live search data (Realtime mode). -->
-                <button class="btn-icon search-results-toggle" id="search-results-toggle" title="View search results" style="display: none;">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-                    </svg>
+          </div>
+
+          <!-- FLOATING SPEECH INDICATOR -->
+          <div class="speech-hud" id="speech-widget">
+            <span class="rec-dot"></span>
+            <span class="speech-hud-label" id="speech-label">LISTENING</span>
+            <span class="speech-hud-text" id="speech-widget-text">Speak your command...</span>
+          </div>
+
+          <!-- CONSOLE COMMAND BAR -->
+          <footer class="command-bar glass-hud">
+            <div class="command-input-wrap">
+              <span class="prompt-chevron">&gt;_</span>
+              <textarea id="message-input" rows="1" maxlength="32000" placeholder="Enter command or click mic to speak..."></textarea>
+              <div class="command-actions">
+                <button class="cmd-btn" id="quick-cam-btn" title="Open Vision Lab (Camera / Screen)">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
                 </button>
-                <button class="btn-icon new-chat-btn" id="new-chat-btn" title="New Chat">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-                    </svg>
+                <button class="cmd-btn" id="mic-btn" title="Voice Input (Web Speech + Whisper Auto-Fallback)">
+                  <svg class="mic-off-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+                  <svg class="mic-on-ic" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
                 </button>
-            </div>
-        </header>
-
-        <!-- ============================================================
-             CHAT AREA
-             Scrollable region containing the conversation. Shows a
-             welcome screen (with chips) when empty, or message bubbles
-             when there's history.
-             ============================================================ -->
-        <main class="chat-area" id="chat-area">
-            <div class="chat-messages" id="chat-messages">
-                <!-- WELCOME SCREEN: Shown when there are no messages.
-                     Chips are quick-action buttons that send preset
-                     prompts when clicked. The greeting text (e.g. "Good
-                     evening") can be time-based. -->
-                <div class="welcome-screen" id="welcome-screen">
-                    <div class="welcome-icon">
-                        <!-- Stacked layers icon: symbolizes AI/layers of intelligence -->
-                        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
-                        </svg>
-                    </div>
-                    <h2 class="welcome-title" id="welcome-title">Good evening.</h2>
-                    <p class="welcome-sub">How may I assist you today?</p>
-                    <div class="welcome-chips">
-                        <button class="chip" data-msg="What can you do?">What can you do?</button>
-                        <button class="chip" data-msg="Open YouTube for me">Open YouTube</button>
-                        <button class="chip" data-msg="Tell me a fun fact">Fun fact</button>
-                        <button class="chip" data-msg="Play some music">Play music</button>
-                    </div>
-                </div>
-            </div>
-        </main>
-
-        <!-- ============================================================
-             INPUT BAR
-             Fixed at bottom. Contains: auto-resizing textarea, mic
-             (voice input), TTS (text-to-speech toggle), and send.
-             SVG icons use viewBox for scaling; stroke attributes
-             control line style. Multiple SVGs per button allow
-             different states (e.g. mic on vs off).
-             ============================================================ -->
-        <footer class="input-bar glass-panel">
-            <div class="input-wrapper">
-                <textarea id="message-input"
-                          placeholder="Ask Jarvis anything..."
-                          rows="1"
-                          maxlength="32000"></textarea>
-                <div class="input-actions">
-                    <!-- MIC BUTTON: Two SVG states. .mic-icon = outline
-                         (idle). .mic-icon-active = filled square (recording).
-                         CSS/JS toggles visibility based on state. -->
-                    <button class="action-btn mic-btn" id="mic-btn" title="Voice input">
-                        <!-- Microphone outline: mic body + stand -->
-                        <svg class="mic-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>
-                        </svg>
-                        <!-- Filled square: "stop recording" / active state -->
-                        <svg class="mic-icon-active" width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                            <rect x="4" y="4" width="16" height="16" rx="3"/>
-                        </svg>
-                    </button>
-                    <!-- TTS BUTTON: Text-to-speech. .tts-icon-off = speaker
-                         with X (disabled). .tts-icon-on = speaker with
-                         sound waves (enabled). -->
-                    <button class="action-btn tts-btn" id="tts-btn" title="Text to Speech">
-                        <!-- Speaker with X: TTS off -->
-                        <svg class="tts-icon-off" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
-                            <line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>
-                        </svg>
-                        <!-- Speaker with sound waves: TTS on -->
-                        <svg class="tts-icon-on" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
-                            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
-                            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
-                        </svg>
-                    </button>
-                    <!-- SEND BUTTON: Paper plane / send icon -->
-                    <button class="action-btn send-btn" id="send-btn" title="Send message">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
-                        </svg>
-                    </button>
-                </div>
-            </div>
-            <div class="input-meta">
-                <span class="mode-label" id="mode-label">General Mode</span>
-                <span class="char-count" id="char-count"></span>
-            </div>
-        </footer>
-
-        <!-- ============================================================
-             SEARCH RESULTS WIDGET (Realtime mode)
-             Fixed panel on the right showing Tavily search data: query,
-             AI-synthesized answer, and source list. Toggle via header button.
-             ============================================================ -->
-        <aside class="search-results-widget glass-panel" id="search-results-widget" aria-hidden="true">
-            <div class="search-results-header">
-                <h3 class="search-results-title">Live search</h3>
-                <button class="search-results-close" id="search-results-close" title="Close" aria-label="Close search results">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                <button class="cmd-btn tts-active" id="tts-btn" title="Toggle Spoken Voice">
+                  <svg class="tts-on-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+                  <svg class="tts-off-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
                 </button>
+                <button class="cmd-btn stop-btn" id="stop-btn" title="Interrupt / Stop" style="display:none;">
+                  <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+                </button>
+                <button class="cmd-btn send-btn" id="send-btn" title="Transmit Command">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                </button>
+              </div>
             </div>
-            <div class="search-results-query" id="search-results-query"></div>
-            <div class="search-results-answer" id="search-results-answer"></div>
-            <div class="search-results-list" id="search-results-list"></div>
-        </aside>
+            <div class="command-meta">
+              <span id="mode-label">MODE: AUTO-BRAIN</span>
+              <span id="mic-engine-badge">MIC: AUTO</span>
+              <span id="char-count"></span>
+            </div>
+          </footer>
+        </section>
+
+        <!-- PAGE 2: VISION LAB (WEBCAM + SCREEN CAPTURE + LOCAL SNAPSHOTS) -->
+        <section class="hud-page" id="page-vision">
+          <div class="subpage-scroll">
+            <div class="subpage-head">
+              <h2>// VISION LAB — OPTICAL &amp; SCREEN SENSORS</h2>
+              <p>Analyze live webcam frames or capture your browser screen. Snapshots stay stored only in your device's IndexedDB vault.</p>
+            </div>
+
+            <div class="vision-grid">
+              <div class="hud-card vision-stage">
+                <div class="hud-card-title">
+                  <span>LIVE FEED</span>
+                  <span class="tag-mono" id="vision-feed-status">STANDBY</span>
+                </div>
+                <div class="video-frame">
+                  <video id="cam-video" autoplay playsinline muted></video>
+                  <canvas id="cam-canvas" style="display:none;"></canvas>
+                  <div class="reticle-corner tl"></div>
+                  <div class="reticle-corner tr"></div>
+                  <div class="reticle-corner bl"></div>
+                  <div class="reticle-corner br"></div>
+                  <div class="video-placeholder" id="video-placeholder">NO OPTICAL SIGNAL — START WEBCAM OR SCREEN SHARE</div>
+                </div>
+                <div class="btn-row">
+                  <button class="hud-btn primary" id="start-cam-btn">START WEBCAM</button>
+                  <button class="hud-btn accent" id="start-screen-btn">CAPTURE SCREEN</button>
+                  <button class="hud-btn danger" id="stop-feed-btn">STOP FEED</button>
+                </div>
+              </div>
+
+              <div class="hud-card">
+                <div class="hud-card-title"><span>VISUAL QUERY &amp; PRESETS</span></div>
+                <textarea id="vision-prompt" class="hud-textarea" rows="3" placeholder="Ask Jarvis about the current frame (e.g., Read all text, Debug this code error, What object am I holding?)"></textarea>
+                <div class="preset-row">
+                  <button class="hud-chip-sm" data-vprompt="Describe everything you see in detail.">DESCRIBE</button>
+                  <button class="hud-chip-sm" data-vprompt="Read and transcribe all visible text accurately (OCR).">OCR TEXT</button>
+                  <button class="hud-chip-sm" data-vprompt="Identify the object I am holding and give key facts about it.">IDENTIFY</button>
+                  <button class="hud-chip-sm" data-vprompt="Inspect the code or error message on my screen and explain how to fix it.">DEBUG SCREEN</button>
+                </div>
+                <button class="hud-btn primary full" id="analyze-frame-btn">SNAP &amp; ANALYZE FRAME</button>
+                <div class="vision-output" id="vision-output">Analysis readout will appear here...</div>
+              </div>
+            </div>
+
+            <div class="hud-card">
+              <div class="hud-card-title">
+                <span>LOCAL SNAPSHOT VAULT (ON-DEVICE ONLY)</span>
+                <button class="hud-btn sm danger" id="clear-snaps-btn">CLEAR SNAPSHOTS</button>
+              </div>
+              <div class="snapshot-grid" id="snapshot-grid">
+                <div class="empty-note">No local snapshots yet.</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- PAGE 3: REALTIME RADAR (LIVE WEB SEARCH INTELLIGENCE) -->
+        <section class="hud-page" id="page-radar">
+          <div class="subpage-scroll">
+            <div class="subpage-head">
+              <h2>// REALTIME RADAR — LIVE WEB INTELLIGENCE</h2>
+              <p>Run instant web sweeps powered by Tavily + Groq streaming with verified source citations.</p>
+            </div>
+            <div class="hud-card">
+              <div class="radar-search-row">
+                <input type="text" id="radar-input" class="hud-input" placeholder="Scan live web intel (news, prices, scores, tech updates)..." />
+                <button class="hud-btn primary" id="radar-scan-btn">SCAN WEB</button>
+              </div>
+            </div>
+            <div class="hud-card" id="radar-brief-card">
+              <div class="hud-card-title">
+                <span>SYNTHESIZED INTEL BRIEF</span>
+                <span class="tag-mono" id="radar-query-tag">IDLE</span>
+              </div>
+              <div class="radar-answer" id="search-results-answer">Run a live scan or use Realtime Mode in Console to populate live intelligence here.</div>
+            </div>
+            <div class="hud-card">
+              <div class="hud-card-title"><span>VERIFIED SOURCES</span></div>
+              <div class="radar-sources" id="search-results-list">
+                <div class="empty-note">No live sources scanned yet.</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- PAGE 4: VAULT & SYSTEM (LOCAL HISTORY, VOICE STUDIO, PERMISSIONS, BYOK) -->
+        <section class="hud-page" id="page-vault">
+          <div class="subpage-scroll">
+            <div class="subpage-head">
+              <h2>// VAULT &amp; SYSTEM CONTROL</h2>
+              <p>Your conversations stay in your browser's IndexedDB storage. Configure voice, browser permissions, and personal BYOK keys for sharing with friends.</p>
+            </div>
+
+            <div class="sys-grid">
+              <!-- VOICE STUDIO -->
+              <div class="hud-card">
+                <div class="hud-card-title"><span>VOICE STUDIO (NEURAL TTS)</span></div>
+                <label class="field-label" for="voice-select">J.A.R.V.I.S VOICE PROFILE</label>
+                <select id="voice-select" class="hud-input"></select>
+
+                <div class="slider-row">
+                  <label class="field-label">SPEED: <span id="rate-val">+15%</span></label>
+                  <input type="range" id="rate-slider" min="-15" max="35" step="1" value="15" />
+                </div>
+                <div class="slider-row">
+                  <label class="field-label">PITCH: <span id="pitch-val">-2Hz</span></label>
+                  <input type="range" id="pitch-slider" min="-12" max="10" step="1" value="-2" />
+                </div>
+
+                <div class="toggle-list">
+                  <label class="hud-toggle"><input type="checkbox" id="toggle-thinking-sounds" checked /><span>Thinking Starter Audio</span></label>
+                  <label class="hud-toggle"><input type="checkbox" id="toggle-voice-interrupt" checked /><span>Voice Interrupt (Barge-In)</span></label>
+                  <label class="hud-toggle"><input type="checkbox" id="toggle-whisper-mic" /><span>Force Whisper Mic (Best for Brave/Mobile)</span></label>
+                  <label class="hud-toggle"><input type="checkbox" id="toggle-local-only" checked /><span>Strict On-Device History (Zero Server Disk Write)</span></label>
+                </div>
+
+                <button class="hud-btn accent full" id="test-voice-btn">TEST VOICE OUTPUT</button>
+              </div>
+
+              <!-- BYOK FRIEND MODE -->
+              <div class="hud-card">
+                <div class="hud-card-title"><span>BYOK API KEYS (DEVICE-ONLY)</span></div>
+                <p class="card-help">Stored ONLY in this browser's localStorage and sent via encrypted HTTPS headers. Perfect when sharing your hosted J.A.R.V.I.S URL with a friend so they use their own free Groq/Tavily quota.</p>
+                <label class="field-label" for="byok-groq">PERSONAL GROQ API KEY (OPTIONAL)</label>
+                <input type="password" id="byok-groq" class="hud-input" placeholder="gsk_... (leave blank to use server .env)" autocomplete="off" />
+                <label class="field-label" for="byok-tavily">PERSONAL TAVILY API KEY (OPTIONAL)</label>
+                <input type="password" id="byok-tavily" class="hud-input" placeholder="tvly-... (for Realtime Web Radar)" autocomplete="off" />
+                <div class="btn-row">
+                  <button class="hud-btn primary" id="save-byok-btn">SAVE KEYS ON DEVICE</button>
+                  <button class="hud-btn danger" id="clear-byok-btn">CLEAR KEYS</button>
+                </div>
+              </div>
+
+              <!-- BROWSER PERMISSIONS & QUICK LAUNCHER -->
+              <div class="hud-card">
+                <div class="hud-card-title"><span>BROWSER PERMISSIONS &amp; ACTIONS</span></div>
+                <div class="perm-list">
+                  <div class="perm-item"><span>Microphone Access</span><button class="hud-btn sm" id="perm-mic-btn">GRANT / TEST</button></div>
+                  <div class="perm-item"><span>Camera Optics</span><button class="hud-btn sm" id="perm-cam-btn">GRANT / TEST</button></div>
+                  <div class="perm-item"><span>Desktop Notifications</span><button class="hud-btn sm" id="perm-notif-btn">ENABLE</button></div>
+                  <div class="perm-item"><span>Clipboard Read/Write</span><button class="hud-btn sm" id="perm-clip-btn">TEST COPY</button></div>
+                </div>
+                <label class="field-label" style="margin-top:12px;">QUICK BROWSER LAUNCHER</label>
+                <div class="preset-row">
+                  <button class="hud-chip-sm" data-launch="https://www.youtube.com">YOUTUBE</button>
+                  <button class="hud-chip-sm" data-launch="https://github.com">GITHUB</button>
+                  <button class="hud-chip-sm" data-launch="https://www.google.com">GOOGLE</button>
+                  <button class="hud-chip-sm" data-launch="https://open.spotify.com">SPOTIFY</button>
+                </div>
+              </div>
+
+              <!-- ON-DEVICE CHAT VAULT -->
+              <div class="hud-card">
+                <div class="hud-card-title">
+                  <span>LOCAL CHAT ARCHIVE (INDEXEDDB)</span>
+                  <span class="tag-mono" id="vault-count">0 SESSIONS</span>
+                </div>
+                <div class="session-list" id="session-list">
+                  <div class="empty-note">No saved local sessions yet.</div>
+                </div>
+                <div class="btn-row">
+                  <button class="hud-btn accent" id="export-vault-btn">EXPORT JSON</button>
+                  <label class="hud-btn" style="cursor:pointer;">IMPORT JSON<input type="file" id="import-vault-input" accept=".json" hidden /></label>
+                  <button class="hud-btn danger" id="wipe-vault-btn">WIPE DEVICE</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- RIGHT TELEMETRY RAIL (COLLAPSIBLE) -->
+      <aside class="hud-telemetry-drawer glass-hud" id="activity-panel">
+        <div class="drawer-head">
+          <span>BRAIN TELEMETRY</span>
+          <button class="hud-icon-btn sm" id="activity-close" title="Close">&times;</button>
+        </div>
+        <div class="telemetry-log" id="activity-list">
+          <div class="empty-note">Transmit a command to inspect live neural routing &amp; latency.</div>
+        </div>
+      </aside>
     </div>
+  </div>
 
-    <!-- ============================================================
-         SCRIPT LOADING ORDER
-         orb.js MUST load first: it defines OrbRenderer and sets up
-         the WebGL canvas in #orb-container. script.js depends on it
-         and uses the orb for the background. Order matters because
-         script.js may reference OrbRenderer at load time.
-         ============================================================ -->
-    <script src="orb.js"></script>
-    <script src="script.js"></script>
+  <div class="toast-stack" id="toast-container"></div>
+
+  <script src="/orb.js?v=2.1"></script>
+  <script src="/script.js?v=2.1"></script>
 </body>
 </html>

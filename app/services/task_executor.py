@@ -3,7 +3,7 @@ import time
 from dataclasses import dataclass, field
 from typing import List, Optional
 from urllib.parse import quote, urlparse
-from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError as FuturesTimeoutError
+from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError as FutureTimeoutError
 from config import TASK_EXECUTION_TIMEOUT
 from app.services.decision_types import (
     INTENT_OPEN, INTENT_PLAY, INTENT_CAMERA,
@@ -299,6 +299,7 @@ class TaskExecutor:
             out = self.groq_service.get_response(
                 question=content_question,
                 chat_history=chat_history or [],
+                key_start_index=0,
             )
 
             if not out or len(out.strip()) < 10:

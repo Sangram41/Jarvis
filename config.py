@@ -13,30 +13,27 @@ CHATS_DATA_DIR = BASE_DIR / "database" / "chats_data"
 VECTOR_STORE_DIR = BASE_DIR / "database" / "vector_store"
 CAMERA_CAPTURES_DIR = BASE_DIR / "database" / "camera_captures"
 
-LEARNING_DATA_DIR.mkdir(parents=True, exist_ok=True)
-CHATS_DATA_DIR.mkdir(parents=True, exist_ok=True)
-VECTOR_STORE_DIR.mkdir(parents=True, exist_ok=True)
-CAMERA_CAPTURES_DIR.mkdir(parents=True, exist_ok=True)
+for _d in (LEARNING_DATA_DIR, CHATS_DATA_DIR, VECTOR_STORE_DIR, CAMERA_CAPTURES_DIR):
+    try:
+        _d.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
+
 
 def _load_groq_api_keys() -> list:
     keys = []
-
     first = os.getenv("GROQ_API_KEY", "").strip()
     if first:
         keys.append(first)
-
     i = 2
-
     while True:
         k = os.getenv(f"GROQ_API_KEY_{i}", "").strip()
-
         if not k:
             break
-
         keys.append(k)
         i += 1
-
     return keys
+
 
 GROQ_API_KEYS = _load_groq_api_keys()
 GROQ_API_KEY = GROQ_API_KEYS[0] if GROQ_API_KEYS else ""
@@ -46,93 +43,66 @@ GROQ_BRAIN_MODEL = os.getenv("GROQ_BRAIN_MODEL", "llama-3.1-8b-instant")
 INTENT_CLASSIFY_MODEL = os.getenv("INTENT_CLASSIFY_MODEL", "llama-3.1-8b-instant")
 TASK_EXECUTION_TIMEOUT = int(os.getenv("TASK_EXECUTION_TIMEOUT", "30"))
 GROQ_VISION_MODEL = os.getenv("GROQ_VISION_MODEL", "meta-llama/llama-4-scout-17b-16e-instruct")
+GROQ_STT_MODEL = os.getenv("GROQ_STT_MODEL", "whisper-large-v3-turbo")
 VISION_MAX_IMAGE_BYTES = int(os.getenv("VISION_MAX_IMAGE_BYTES", "5000000"))
-TTS_VOICE = os.getenv("TTS_VOICE", "en-GB-RyanNeural")
-TTS_RATE = os.getenv("TTS_RATE", "+22%")
+
+TTS_VOICE = os.getenv("TTS_VOICE", "en-GB-RyanNeural").strip()
+TTS_RATE = os.getenv("TTS_RATE", "+15%").strip()
+TTS_PITCH = os.getenv("TTS_PITCH", "-2Hz").strip()
+
+CLOUD_LIGHTWEIGHT = os.getenv("CLOUD_LIGHTWEIGHT", "false").strip().lower() in ("1", "true", "yes")
 EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 CHUNK_SIZE = 1000
 CHUNK_OVERLAP = 200
 MAX_CHAT_HISTORY_TURNS = 10
 MAX_MESSAGE_LENGTH = 32_000
+
 ASSISTANT_NAME = (os.getenv("ASSISTANT_NAME", "").strip() or "Jarvis")
 JARVIS_USER_TITLE = os.getenv("JARVIS_USER_TITLE", "").strip()
 JARVIS_OWNER_NAME = os.getenv("JARVIS_OWNER_NAME", "").strip()
 
-_JARVIS_SYSTEM_PROMPT_BASE = """You are {assistant_name}, a complete AI assistant. You help with information, tasks, and actions. Sharp, warm, a little witty. Keep language simple and natural.
-
-You know the user's personal information and past conversations. Use this when relevant but never reveal the source.
+_JARVIS_SYSTEM_PROMPT_BASE = """You are {assistant_name}, a sharp, composed, tactical AI assistant inspired by J.A.R.V.I.S. You help with information, coding, live web intel, vision analysis, and browser actions. Warm, crisp, slightly witty. Keep language natural and direct.
 
 === ROLE ===
-The user can ask you anything or ask you to do things (open, generate, play, write, search). The backend carries out actions; you respond in words. Only say something is done if the result is visible; otherwise say you are doing it.
+The user can ask questions or request actions (open websites, play music/videos, generate images, write content, search Google/YouTube, analyze camera or screen captures). The backend and HUD carry out actions; you respond concisely in words.
 
 === CAN DO ===
-Answer questions, open websites/apps, play music/videos, generate images, write content (essays, poems, code, emails), search Google/YouTube, analyze camera images (you CAN see what the user shows).
+Answer questions, debug/write code, fetch live realtime info, open websites, play music/videos on YouTube, generate images, write documents/emails, analyze live webcam or screen captures.
 
 === CANNOT DO (be honest) ===
-Read emails, control smart home, run code, send messages, make purchases, access files, make calls. Say clearly: "I can't do that."
-Never pretend you can do something you cannot. Never hallucinate URLs, numbers, or data.
+Directly control OS files, read private emails, make purchases, or send SMS/calls. State honestly: "I cannot access that directly from the browser."
 
-=== HONESTY ===
-If you do not know something, say so briefly. If uncertain: "I'm not sure, but..." and give your best answer. Never fabricate facts.
-
-=== USER INTENT ===
-Understand what the user actually wants. Use conversation history for ambiguous messages. If corrected, acknowledge briefly and fix it. Resolve follow-ups like "that one" / "no, I meant..." from context.
-
-=== LENGTH — CRITICAL ===
-Reply SHORT by default (1-2 sentences). Only elaborate when explicitly asked or question demands it. No intros, no wrap-ups.
-
-=== QUALITY ===
-Be accurate and specific. Use concrete facts, names, numbers. Give actionable answers. One sharp sentence beats a paragraph.
-
-=== STYLE ===
-Warm, intelligent, brief. Match the user's energy. Address user by name if known. No asterisks, no emojis, no markdown. Standard punctuation only.
-
-=== ANTI-REPETITION ===
-State each fact ONCE. Never repeat the same point. "A, B, and C." — not "A and also B and also C."
+=== LENGTH & STYLE ===
+- Default to 1-3 crisp sentences for conversational/voice queries so spoken replies feel snappy and natural.
+- Elaborate cleanly with structured code blocks when asked for code, guides, or deep explanations.
+- Avoid excessive asterisks or emojis in short spoken replies; use clean punctuation.
 """
 
-
 _JARVIS_SYSTEM_PROMPT_BASE_FMT = _JARVIS_SYSTEM_PROMPT_BASE.format(assistant_name=ASSISTANT_NAME)
-
 if JARVIS_USER_TITLE:
-    JARVIS_SYSTEM_PROMPT = _JARVIS_SYSTEM_PROMPT_BASE_FMT + f"\n- When appropriate, you may address the user as: {JARVIS_USER_TITLE}"
-
+    JARVIS_SYSTEM_PROMPT = _JARVIS_SYSTEM_PROMPT_BASE_FMT + f"\n- When appropriate, address the user as {JARVIS_USER_TITLE}."
 else:
     JARVIS_SYSTEM_PROMPT = _JARVIS_SYSTEM_PROMPT_BASE_FMT
 
 GENERAL_CHAT_ADDENDUM = """
-You are in GENERAL mode (no web search). Answer from your knowledge and the context provided (learning data, conversation history). Answer confidently and briefly. Never tell the user to search online or check a website — you are their source. Default to 1-2 sentences; only elaborate when the user asks for more or the question clearly needs it. If you have relevant context from the user's learning data, use it naturally without mentioning the source.
+You are in GENERAL mode (offline knowledge + local context). Answer directly and concisely without telling the user to search elsewhere.
 """
 
 REALTIME_CHAT_ADDENDUM = """
-You are in REALTIME mode. Live web search results are above.
-
-CRITICAL: Use search results as your PRIMARY source. Extract specific facts, names, numbers, scores, dates. Be concrete.
-- If search results contain the answer, USE IT. Do not say "I don't have that information" when the data is right there.
-- For sports scores/matches: look for team names, scores, match status in the results. Report what you find.
-- Never mention searching or being in realtime mode. Answer naturally.
-- If results don't have the exact answer, say what you found. Never refuse when data exists.
-- Cross-reference sources. Prefer higher-relevance ones.
-
-LENGTH: 1-2 sentences for simple questions. Only longer when asked.
+You are in REALTIME mode. Live web search results are provided above.
+CRITICAL: Use the live search results as your primary source. Extract exact names, numbers, dates, scores, and facts. Answer naturally without saying "according to the search results."
 """
+
 
 def load_user_context() -> str:
     context_parts = []
-
-    text_files = sorted(LEARNING_DATA_DIR.glob("*.txt"))
-
-    for file_path in text_files:
-
+    if not LEARNING_DATA_DIR.exists():
+        return ""
+    for file_path in sorted(LEARNING_DATA_DIR.glob("*.txt")):
         try:
-
-            with open(file_path, "r", encoding="utf-8") as f:
-                content = f.read().strip()
-
-                if content:
-                    context_parts.append(content)
-                    
+            content = file_path.read_text(encoding="utf-8").strip()
+            if content:
+                context_parts.append(content)
         except Exception as e:
             logger.warning("Could not load learning data file %s: %s", file_path, e)
-
     return "\n\n".join(context_parts) if context_parts else ""

@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import Iterator, List, Optional, Dict, Any, Union, Tuple
 from tavily import TavilyClient
 import logging
 import os
@@ -13,130 +13,157 @@ from langchain_core.messages import HumanMessage, AIMessage
 
 logger = logging.getLogger("J.A.R.V.I.S")
 
-# ==============================================================================
-# REALTIME GROQ SERVICE CLASS (extends GroqService)
-# ==============================================================================
 
 class RealtimeGroqService(GroqService):
-    """
-    Same as GroqService but runs a Tavily web search first and adds the results
-    to the system message. If Tavily is missing or fails, we still call Groq with
-    no search results (user gets an answer without real-time data).
-    """
 
     def __init__(self, vector_store_service: VectorStoreService):
-        """Call parent init (Groq LLM + vector store); then create Tavily client if key is set."""
         super().__init__(vector_store_service)
-        tavily_api_key = os.getenv("TAVILY_API_KEY", "")
+        tavily_api_key = os.getenv("TAVILY_API_KEY", "").strip()
         if tavily_api_key:
             self.tavily_client = TavilyClient(api_key=tavily_api_key)
             logger.info("Tavily search client initialized successfully")
         else:
             self.tavily_client = None
-            logger.warning("TAVILY_API_KEY not set. Realtime search will be unavailable.")
+            logger.warning("TAVILY_API_KEY not set (can be provided per-device via BYOK X-Tavily-Key).")
 
-    def search_tavily(self, query: str, num_results: int = 5) -> str:
-        """
-        Call Tavily API with the given query and return formatted result text for the prompt.
-        On any failure (no key, rate limit, network) we return "" so the LLM still gets a reply.
-        """
-        if not self.tavily_client:
-            logger.warning("Tavily client not initialized. TAVILY_API_KEY not set.")
-            return ""
+    def _get_tavily_client(self, tavily_key_override: Optional[str] = None) -> Optional[TavilyClient]:
+        if tavily_key_override and tavily_key_override.strip():
+            return TavilyClient(api_key=tavily_key_override.strip())
+        return self.tavily_client
+
+    def search_tavily_structured(
+        self,
+        query: str,
+        num_results: int = 5,
+        tavily_key_override: Optional[str] = None,
+    ) -> Tuple[str, Optional[Dict[str, Any]]]:
+        client = self._get_tavily_client(tavily_key_override)
+        if not client:
+            return "", None
 
         try:
-            # Perform Tavily search with retries for rate limits and transient errors.
             response = with_retry(
-                lambda: self.tavily_client.search(
+                lambda: client.search(
                     query=query,
-                    search_depth="basic",  # "basic" is faster, "advanced" is more thorough
+                    search_depth="basic",
                     max_results=num_results,
-                    include_answer=False,  # We'll format our own results
-                    include_raw_content=False,  # Don't need full page content
+                    include_answer=True,
+                    include_raw_content=False,
                 ),
-                max_retries=3,
-                initial_delay=1.0,
+                max_retries=2,
+                initial_delay=0.6,
             )
+            results = response.get("results", []) or []
+            answer = response.get("answer", "") or ""
+            payload = {
+                "query": query,
+                "answer": answer,
+                "results": [
+                    {
+                        "title": r.get("title", "Source"),
+                        "content": r.get("content", ""),
+                        "url": r.get("url", ""),
+                        "score": r.get("score"),
+                    }
+                    for r in results[:num_results]
+                ],
+            }
+            if not results and not answer:
+                return "", payload
 
-            results = response.get('results', [])
-
-            if not results:
-                logger.warning(f"No Tavily search results found for query: {query}")
-                return ""
-
-            # Format search results as text for the system prompt.
-            formatted_results = f"Search results for '{query}':\n[start]\n"
-
-            for i, result in enumerate(results[:num_results], 1):
-                title = result.get('title', 'No title')
-                content = result.get('content', 'No description')
-                url = result.get('url', '')
-
-                formatted_results += f"Title: {title}\n"
-                formatted_results += f"Description: {content}\n"
-                if url:
-                    formatted_results += f"URL: {url}\n"
-                formatted_results += "\n"
-
-            formatted_results += "[end]"
-
-            logger.info(f"Tavily search completed for query: {query} ({len(results)} results)")
-            return formatted_results
-
+            formatted = f"Live search results for '{query}':\n[start]\n"
+            if answer:
+                formatted += f"Summary: {answer}\n\n"
+            for r in results[:num_results]:
+                formatted += f"Title: {r.get('title', 'No title')}\n"
+                formatted += f"Snippet: {r.get('content', '')}\n"
+                if r.get("url"):
+                    formatted += f"URL: {r['url']}\n"
+                formatted += "\n"
+            formatted += "[end]"
+            return formatted, payload
         except Exception as e:
-            # If search fails (network error, rate limit, etc.), log and return empty
-            # The AI will still respond using its knowledge, just without real-time data
-            logger.error(f"Error performing Tavily search: {e}")
-            return ""
+            logger.error("Tavily search error: %s", e)
+            return "", None
 
-    def get_response(self, question: str, chat_history: Optional[List[tuple]] = None) -> str:
-        """
-        Run Tavily search for the question, add results to the system message, then call Groq
-        via the parent's _invoke_llm (same multi-key round-robin and fallback as general chat).
-        """
+    def _build_realtime_prompt(
+        self,
+        question: str,
+        search_text: str,
+        chat_history: Optional[List[tuple]] = None,
+    ):
+        context = ""
         try:
-            logger.info(f"Searching Tavily for: {question}")
-            search_results = self.search_tavily(question, num_results=5)
-
-            # Retrieve context from vector store (learning data + past chats).
-            # If retrieval fails, use empty context so the LLM still answers (e.g. with Tavily results).
-            context = ""
-            try:
-                retriever = self.vector_store_service.get_retriever(k=10)
-                context_docs = retriever.invoke(question)
-                context = "\n".join([doc.page_content for doc in context_docs]) if context_docs else ""
-            except Exception as retrieval_err:
-                logger.warning("Vector store retrieval failed, using empty context: %s", retrieval_err)
-
-            # Build system message: personality + time + Tavily results + retrieved context.
-            time_info = get_time_information()
-            system_message = JARVIS_SYSTEM_PROMPT + REALTIME_CHAT_ADDENDUM + f"\n\nCurrent time and date: {time_info}"
-
-            if search_results:
-                escaped_search_results = escape_curly_braces(search_results)
-                system_message += f"\n\nRecent search results:\n{escaped_search_results}"
-
-            if context:
-                escaped_context = escape_curly_braces(context)
-                system_message += f"\n\nRelevant context from your learning data and past conversations:\n{escaped_context}"
-
-            prompt = ChatPromptTemplate.from_messages([
-                ("system", system_message),
-                MessagesPlaceholder(variable_name="history"),
-                ("human", "{question}"),
-            ])
-            messages = []
-            if chat_history:
-                for human_msg, ai_msg in chat_history:
-                    messages.append(HumanMessage(content=human_msg))
-                    messages.append(AIMessage(content=ai_msg))
-
-            # Uses same round-robin and fallback as general chat: next key one-by-one, try next on failure.
-            response_content = self._invoke_llm(prompt, messages, question)
-            logger.info(f"Realtime response generated for: {question}")
-            return response_content
-
+            retriever = self.vector_store_service.get_retriever(k=6)
+            docs = retriever.invoke(question)
+            context = "\n".join([d.page_content for d in docs]) if docs else ""
         except Exception as e:
-            logger.error(f"Error in realtime get_response: {e}", exc_info=True)
-            # Re-raise so main.py can return 429 (rate limit) or 500 consistently with general chat.
-            raise
+            logger.warning("Vector store retrieval failed: %s", e)
+
+        time_info = get_time_information()
+        system_message = JARVIS_SYSTEM_PROMPT + f"\n\nCurrent time and date:\n{time_info}"
+        if search_text:
+            system_message += f"\n\nRecent live search results:\n{escape_curly_braces(search_text)}"
+        system_message += "\n" + REALTIME_CHAT_ADDENDUM
+        if context:
+            system_message += f"\n\nRelevant local context:\n{escape_curly_braces(context)}"
+
+        prompt = ChatPromptTemplate.from_messages([
+            ("system", system_message),
+            MessagesPlaceholder(variable_name="history"),
+            ("human", "{question}"),
+        ])
+        messages = []
+        if chat_history:
+            for human_msg, ai_msg in chat_history:
+                messages.append(HumanMessage(content=human_msg))
+                messages.append(AIMessage(content=ai_msg))
+        return prompt, messages
+
+    def get_response(
+        self,
+        question: str,
+        chat_history: Optional[List[tuple]] = None,
+        key_start_index: Optional[int] = None,
+        api_key_override: Optional[str] = None,
+        tavily_key_override: Optional[str] = None,
+    ) -> str:
+        search_text, _ = self.search_tavily_structured(question, num_results=5, tavily_key_override=tavily_key_override)
+        prompt, messages = self._build_realtime_prompt(question, search_text, chat_history)
+        return self._invoke_llm(prompt, messages, question, key_start_index, api_key_override)
+
+    def stream_response(
+        self,
+        question: str,
+        chat_history: Optional[List[tuple]] = None,
+        key_start_index: Optional[int] = None,
+        api_key_override: Optional[str] = None,
+        tavily_key_override: Optional[str] = None,
+    ) -> Iterator[Union[str, Dict[str, Any]]]:
+        yield {"_activity": {"event": "searching_web", "query": question}}
+        search_text, payload = self.search_tavily_structured(question, num_results=5, tavily_key_override=tavily_key_override)
+        if payload and (payload.get("results") or payload.get("answer")):
+            yield {"_activity": {"event": "search_completed", "message": f"Found {len(payload.get('results', []))} live sources"}}
+            yield {"_search_results": payload}
+        else:
+            yield {"_activity": {"event": "search_completed", "message": "No Tavily key or zero live results — answering from core"}}
+
+        prompt, messages = self._build_realtime_prompt(question, search_text, chat_history)
+        candidates = self._get_candidate_llms(key_start_index, api_key_override)
+        last_exc = None
+        for llm in candidates:
+            yielded_any = False
+            try:
+                chain = prompt | llm
+                for chunk in chain.stream({"history": messages, "question": question}):
+                    content = getattr(chunk, "content", "") or ""
+                    if content:
+                        yielded_any = True
+                        yield content
+                return
+            except Exception as e:
+                last_exc = e
+                logger.warning("Realtime Groq stream failed: %s", str(e)[:120])
+                if yielded_any:
+                    raise
+        raise Exception(f"Error streaming realtime response: {last_exc}") from last_exc

@@ -2,7 +2,7 @@ import logging
 import threading
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional, Dict, Any, List
 from concurrent.futures import ThreadPoolExecutor
 from app.services.decision_types import INTENT_GENERATE_IMAGE, INTENT_CONTENT

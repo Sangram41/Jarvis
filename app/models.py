@@ -1,18 +1,10 @@
 from pydantic import BaseModel, Field
 from typing import List, Optional
 
-# ==============================================================================
-# MESSAGE AND REQUEST/RESPONSE MODELS
-# ==============================================================================
 
 class ChatMessage(BaseModel):
-    """
-    A single message in a conversation (user or assistant).
-
-    Stored in order inside a session. No timestamp; order defines chronology.
-    """
-    role: str      # Either "user" (human) or "assistant" (Jarvis).
-    content: str   # The message text.
+    role: str
+    content: str
 
 
 class ChatRequest(BaseModel):
@@ -20,23 +12,25 @@ class ChatRequest(BaseModel):
     session_id: Optional[str] = None
     tts: bool = False
     imgbase64: Optional[str] = None
+    history: Optional[List[ChatMessage]] = None
+    voice: Optional[str] = None
+    rate: Optional[str] = None
+    pitch: Optional[str] = None
+    local_only: bool = True
+
 
 class ChatResponse(BaseModel):
-    """
-    Response body for POST /chat and POST /chat/realtime.
-
-    - response: The assistant's reply text.
-    - session_id: The session this message belongs to; send it on the next request to continue.
-    """
     response: str
     session_id: str
 
 
 class ChatHistory(BaseModel):
-    """
-    Internal model for a full conversation: session id plus ordered list of messages.
-
-    Used when saving a session to disk (chat_service serializes this to JSON).
-    """
     session_id: str
     messages: List[ChatMessage]
+
+
+class TTSTestRequest(BaseModel):
+    text: str = Field(default="All systems online. J.A.R.V.I.S tactical interface ready.", max_length=500)
+    voice: Optional[str] = None
+    rate: Optional[str] = None
+    pitch: Optional[str] = None
