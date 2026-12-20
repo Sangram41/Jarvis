@@ -1,0 +1,12 @@
+
+# Secrets & local environment
+.env
+.env.*
+!.env.example
+venv/
+__pycache__/
+*.pyc
+*.bak
+
+# Local runtime data (optional - remove if you want these tracked)
+database/
