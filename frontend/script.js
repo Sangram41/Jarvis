@@ -4,7 +4,7 @@ const API = (typeof window !== 'undefined' && window.location.origin)
     : 'http://localhost:8000';
 
 let sessionId = null;
-let currentMode = 'jarvis';
+let currentMode = 'general';
 let isStreaming = false;
 let isListening = false;
 let camStream = null;
@@ -34,6 +34,9 @@ const newChatBtn   = $('new-chat-btn');
 const charCount    = $('char-count');
 const welcomeTitle = $('welcome-title');
 const modeSlider   = $('mode-slider');
+const btnGeneral   = $('btn-general');
+const btnRealtime  = $('btn-realtime');
+const modeLabel    = $('mode-label');
 const btnJarvis    = $('btn-jarvis');
 const statusDot    = document.querySelector('.status-dot');
 const statusText   = document.querySelector('.status-text');
@@ -878,6 +881,8 @@ function showToast(msg, durationMs = 5000) {
 }
 
 function bindEvents() {
+    if (btnGeneral) btnGeneral.addEventListener('click', () => setMode('general'));
+if (btnRealtime) btnRealtime.addEventListener('click', () => setMode('realtime'));
     if (sendBtn) sendBtn.addEventListener('click', () => { if (!isStreaming) sendMessage(); });
     if (messageInput) messageInput.addEventListener('keydown', e => {
         if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!isStreaming) sendMessage(); }
@@ -985,10 +990,16 @@ function updatePanelOverlay() {
 }
 
 function setMode(mode) {
-    currentMode = mode || 'jarvis';
-    if (btnJarvis) btnJarvis.classList.add('active');
-    if (modeSlider) modeSlider.classList.remove('center', 'right');
-    if (activityToggle) activityToggle.style.display = '';
+    currentMode = mode || 'general';
+    if (btnGeneral) btnGeneral.classList.toggle('active', currentMode === 'general');
+    if (btnRealtime) btnRealtime.classList.toggle('active', currentMode === 'realtime');
+    if (btnJarvis) btnJarvis.classList.toggle('active', currentMode === 'jarvis');
+    if (modeSlider) {
+        modeSlider.classList.toggle('right', currentMode === 'realtime');
+    }
+    if (modeLabel) {
+        modeLabel.textContent = currentMode === 'realtime' ? 'Realtime Mode' : 'General Mode';
+    }
 }
 
 function newChat() {
@@ -1321,7 +1332,7 @@ async function sendMessage(textOverride) {
     if (orbContainer) orbContainer.classList.add('active');
     if (ttsPlayer) { ttsPlayer.reset(); ttsPlayer.unlock(); }
     const messageToSend = imgBase64 ? (text + ' ' + CAM_BYPASS_TOKEN) : text;
-    const endpoint = '/chat/jarvis/stream';
+    const endpoint = currentMode === 'realtime' ? '/chat/realtime/stream' : '/chat/stream';
     if (activityList) {
         activityList.innerHTML = '<div class="activity-empty" id="activity-empty">Processing...</div>';
         if (activityToggle) activityToggle.style.display = '';

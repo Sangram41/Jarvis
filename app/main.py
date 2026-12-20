@@ -317,41 +317,18 @@ def run():
         log_level="info"
     )
 
+from fastapi import Header
 
 @app.post("/chat/stream")
-async def chat_stream(request: ChatRequest):
-    if not chat_service:
-        raise HTTPException(status_code=503, detail="Chat service not initialized")
-
-    try:
-        session_id = chat_service.get_or_create_session(request.session_id)
-        response_text = await asyncio.to_thread(
-            chat_service.process_message, session_id, request.message
-        )
+async def chat_stream(
+    request: ChatRequest,
+    x_ephemeral_session: str | None = Header(default=None),
+):
+    ephemeral = (x_ephemeral_session == "1")
+    session_id = request.session_id or "local-device"
+    # Run LLM / SSE streaming...
+    if not ephemeral and chat_service:
         chat_service.save_chat_session(session_id)
-    except ValueError as e:
-        logger.warning(f"Invalid session_id: {e}")
-        raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        if _is_rate_limit_error(e):
-            logger.warning(f"Rate limit hit: {e}")
-            raise HTTPException(status_code=429, detail=RATE_LIMIT_MESSAGE)
-        logger.error(f"Error processing chat: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Error processing chat: {str(e)}")
-
-    async def event_stream():
-        yield f"data: {json.dumps({'session_id': session_id, 'chunk': response_text})}\n\n"
-        if request.tts and response_text:
-            try:
-                audio_b64 = await _tts_base64(response_text)
-                if audio_b64:
-                    yield f"data: {json.dumps({'audio': audio_b64})}\n\n"
-            except Exception as tts_err:
-                logger.warning(f"TTS failed: {tts_err}")
-        yield f"data: {json.dumps({'done': True})}\n\n"
-
-    return StreamingResponse(event_stream(), media_type="text/event-stream")
-
 
 @app.post("/chat/realtime/stream")
 async def chat_realtime_stream(request: ChatRequest):
