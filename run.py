@@ -5,6 +5,9 @@ from pathlib import Path
 import uvicorn
 
 def _ensure_thinking_audio():
+    audio_dir = Path(__file__).parent / "frontend" / "audio"
+    if len(list(audio_dir.glob("starter_*.mp3"))) >= 10:
+        return  # already generated; skip the slow network step
 
     try:
         result = subprocess.run(
@@ -22,6 +25,12 @@ def _ensure_thinking_audio():
         print(f"[startup] Thinking audio skipped: {e}")
 
 def _validate_startup():
+    if sys.version_info < (3, 10):
+        print(f"[ERROR] Python 3.10+ is required (you have {sys.version.split()[0]}).")
+        sys.exit(1)
+
+    if not (Path(__file__).parent / ".env").exists():
+        print("[WARN] No .env file found. Create one next to run.py containing: GROQ_API_KEY=your_key")
 
     from config import GROQ_API_KEY, CHATS_DATA_DIR, LEARNING_DATA_DIR
     if not GROQ_API_KEY or len(GROQ_API_KEY.strip()) < 10:

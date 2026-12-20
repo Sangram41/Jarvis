@@ -6,6 +6,7 @@ import os
 import re
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Optional
 
 import edge_tts
 import uvicorn
@@ -442,7 +443,7 @@ def _jarvis_work(session_id: str, message: str, img_b64):
 @app.post("/chat/stream")
 async def chat_stream(
     request: ChatRequest,
-    x_ephemeral_session: str | None = Header(default=None),
+    x_ephemeral_session: Optional[str] = Header(default=None),
 ):
     """General chat (no web search). Header X-Ephemeral-Session: 1 skips saving to disk."""
     _require_chat()
