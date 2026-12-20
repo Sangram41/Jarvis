@@ -156,4 +156,169 @@ class TaskExecutor:
             "linkedin.com": "LinkedIn", "reddit.com": "Reddit", "discord.com": "Discord",
             "spotify.com": "Spotify", "tiktok.com": "TikTok", "amazon.com": "Amazon",
             "github.com": "GitHub", "wikipedia.org": "Wikipedia", "stackoverflow.com": "Stack Overflow",
-            "medium.com":
+            "medium.com": "Medium", "notion.so": "Notion", "figma.com": "Figma",
+            "canva.com": "Canva", "zoom.us": "Zoom", "drive.google.com": "Google Drive",
+            "jarvisforeveryone.com": "Jarvis for Everyone", "graphy.com": "Graphy",
+        }
+
+        for key, name in mapping.items():
+            if key in u:
+                return name
+
+        try:
+            parsed = urlparse(url)
+            domain = (parsed.netloc or parsed.path or "").replace("www.", "").split(".")[0]
+            return domain.title() if domain else "the link"
+
+        except Exception:
+            return "the link"
+
+    def _build_conversational_response(
+        self,
+        wopens: List[str],
+        plays: List[str],
+        images: List[str],
+        contents: List[str],
+        googlesearches: List[str],
+        youtubesearches: List[str],
+    ) -> str:
+
+        parts = []
+
+        if wopens:
+            names = [self._url_to_display_name(u) for u in wopens]
+
+            if len(names) == 1:
+                parts.append(f"I've opened {names[0]} for you.")
+
+            else:
+                last = names[-1]
+                rest = ", ".join(names[:-1])
+                parts.append(f"I've opened {rest} and {last} for you.")
+
+        if plays:
+            parts.append("I've started playing that for you.")
+
+        if images:
+            count = len(images)
+            parts.append(f"I've generated the image{'s' if count > 1 else ''} for you.")
+
+        if contents:
+            parts.append("I've written that for you.")
+
+        if googlesearches or youtubesearches:
+            parts.append("I've run the search for you.")
+
+        return " ".join(parts) if parts else "Done."
+
+    def _validate_url(self, url: str) -> Optional[str]:
+
+        if not url or len(url) > 2048:
+            return None
+        u = url.strip()
+
+        if not u.startswith("http"):
+            u = "https://" + u
+
+        try:
+            parsed = urlparse(u)
+
+            if parsed.scheme not in ("http", "https"):
+                logger.warning("[TASK] Rejected non-http URL: %s", u[:50])
+                return None
+            return u
+
+        except Exception:
+            return None
+
+    def _do_open(self, payload: dict) -> Optional[str]:
+        url = payload.get("url", "").strip()
+
+        if not url:
+            return None
+        return self._validate_url(url)
+
+    def _do_play(self, payload: dict) -> Optional[str]:
+        query = (payload.get("query", payload.get("message", "")) or "").strip()[:500]
+        if not query:
+            return "https://www.youtube.com"
+        return f"https://www.youtube.com/results?search_query={quote(query, safe='')}"
+
+    def _do_generate_image(self, payload: dict) -> Optional[tuple]:
+        """Returns (pollinations_url, image_bytes) or None on failure."""
+        prompt = (payload.get("prompt", payload.get("message", "")) or "").strip()
+
+        if len(prompt) < 3:
+            logger.warning("[TASK] Image prompt too short (< 3 chars)")
+            return None
+
+        prompt = prompt[:4000]
+        t0 = time.perf_counter()
+
+        result = self._generate_pollinations(prompt)
+
+        if result:
+            logger.info("[TASK] Pollinations image downloaded in %.2fs", time.perf_counter() - t0)
+            return result
+
+        logger.warning("[TASK] Image generation failed")
+        return None
+
+    def _generate_pollinations(self, prompt: str) -> Optional[tuple]:
+        """Download the generated image and return (url, bytes), or None on failure."""
+        import httpx
+        encoded_prompt = quote(prompt, safe='')
+        api_url = (
+            f"https://image.pollinations.ai/prompt/{encoded_prompt}"
+            f"?model=flux&width=1024&height=1024&nologo=true&private=true&enhance=true&safe=false"
+        )
+        logger.info("[TASK] Fetching Pollinations image: %s", api_url[:120])
+        for attempt in range(3):
+            try:
+                with httpx.Client(timeout=60, follow_redirects=True) as client:
+                    resp = client.get(api_url)
+                if resp.status_code == 200 and resp.content:
+                    content_type = resp.headers.get("content-type", "")
+                    if "image" in content_type or len(resp.content) > 1000:
+                        logger.info("[TASK] Pollinations image fetched (%d bytes)", len(resp.content))
+                        return (api_url, resp.content)
+                logger.warning("[TASK] Pollinations attempt %d: status=%d", attempt + 1, resp.status_code)
+            except Exception as e:
+                logger.warning("[TASK] Pollinations attempt %d failed: %s", attempt + 1, e)
+            time.sleep(2)
+        return None
+
+    def _do_content(self, payload: dict, chat_history: Optional[List[tuple]] = None) -> Optional[str]:
+        prompt = (payload.get("prompt", payload.get("message", "")) or "").strip()
+
+        if not prompt or not self.groq_service:
+            return None
+        content_question = f"Write the following. Be thorough and well-structured. Return only the requested content, no preamble.\n\n{prompt}"
+
+        try:
+            out = self.groq_service.get_response(
+                question=content_question,
+                chat_history=chat_history or [],
+                key_start_index=0,
+            )
+
+            if not out or len(out.strip()) < 10:
+                logger.warning("[TASK] Content generation returned empty or very short result")
+                return None
+            return out
+
+        except Exception as e:
+            logger.warning("[TASK] Content generation error: %s", e)
+            return None
+
+    def _do_google_search(self, payload: dict) -> Optional[str]:
+        query = (payload.get("query", payload.get("message", "")) or "").strip()[:500]
+        if not query:
+            return None
+        return f"https://www.google.com/search?q={quote(query, safe='')}"
+
+    def _do_youtube_search(self, payload: dict) -> Optional[str]:
+        query = (payload.get("query", payload.get("message", "")) or "").strip()[:500]
+        if not query:
+            return "https://www.youtube.com"
+        return f"https://www.youtube.com/results?search_query={quote(query, safe='')}"
