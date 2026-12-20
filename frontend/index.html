@@ -3,66 +3,56 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#03080d" />
+  <meta name="theme-color" content="#051214" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-  <title>J.A.R.V.I.S // TACTICAL HUD v2</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Orbitron:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/style.css?v=2.3" />
+  <title>J.A.R.V.I.S // v3.0 HUD</title>
+  <link rel="stylesheet" href="/style.css?v=3.0" />
 </head>
 <body>
-  <div class="hud-grid-bg"></div>
-  <div class="hud-scanlines"></div>
+  <div class="hud-dot-bg"></div>
   <div id="orb-container"></div>
 
   <div class="hud-shell">
-    <!-- TOP TACTICAL HEADER -->
-    <header class="hud-header glass-hud">
+    <!-- COMPACT TOP BAR -->
+    <header class="hud-header">
       <div class="hud-brand">
-        <div class="hud-reactor-dot"></div>
+        <span class="led on" id="status-dot"></span>
         <div>
-          <h1 class="hud-logo">J.A.R.V.I.S <span class="hud-ver">v2.3</span></h1>
-          <div class="hud-sub">JUST A RATHER VERY INTELLIGENT SYSTEM</div>
+          <h1 class="hud-logo">J.A.R.V.I.S <span class="hud-ver">v3.0</span></h1>
+          <div class="hud-sub" id="status-text">SYSTEM ONLINE // LOCAL VAULT</div>
         </div>
       </div>
 
-      <div class="hud-single-engine" title="Unified J.A.R.V.I.S automatically chooses Chat, Live Web Search, Vision, or Tasks">
-        <span class="engine-dot"></span>
-        <span>UNIFIED J.A.R.V.I.S CORE</span>
-      </div>
-
-      <div class="hud-telemetry">
-        <span class="badge-pill" id="privacy-pill" title="Chat history saved locally on this device only">
-          <span class="dot-cyan"></span> LOCAL VAULT
-        </span>
-        <span class="badge-pill" id="status-badge">
-          <span class="status-dot" id="status-dot"></span>
-          <span id="status-text">LINKING...</span>
-        </span>
-        <button class="hud-icon-btn" id="telemetry-toggle" title="Toggle Brain Telemetry">
+      <div class="hud-header-right">
+        <span class="hud-pill" id="voice-engine-badge">VOICE: AUTO</span>
+        <span class="hud-pill" id="wake-badge">WAKE: OFF</span>
+        <button class="hud-icon-btn" id="telemetry-toggle" title="Brain Telemetry">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
         </button>
-        <button class="hud-icon-btn" id="new-chat-btn" title="New Session">
+        <button class="hud-icon-btn" id="new-chat-btn" title="New Chat">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
         </button>
       </div>
     </header>
 
-    <!-- MAIN BODY: LEFT NAV + SUB-PAGES + RIGHT TELEMETRY -->
+    <!-- WORKSPACE -->
     <div class="hud-workspace">
-      <!-- SUB-PAGE NAVIGATION RAIL -->
-      <nav class="hud-nav glass-hud" aria-label="HUD Sub-pages">
+      <!-- NAV RAIL (LEFT ON DESKTOP, BOTTOM BAR ON MOBILE) -->
+      <nav class="hud-nav" aria-label="Navigation">
         <button class="nav-tab active" data-page="console" id="nav-console">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
-          <span>CONSOLE</span>
+          <span>TALK</span>
         </button>
         <button class="nav-tab" data-page="vision" id="nav-vision">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-          <span>VISION LAB</span>
+          <span>LENS</span>
+        </button>
+        <button class="nav-tab" data-page="comms" id="nav-comms">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          <span>COMMS</span>
         </button>
         <button class="nav-tab" data-page="radar" id="nav-radar">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
@@ -70,93 +60,86 @@
         </button>
         <button class="nav-tab" data-page="vault" id="nav-vault">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-          <span>VAULT / SYS</span>
+          <span>VAULT</span>
         </button>
         <div class="nav-spacer"></div>
         <button class="nav-tab install-btn" id="install-pwa-btn" style="display:none;">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          <span>INSTALL</span>
+          <span>APP</span>
         </button>
       </nav>
 
-      <!-- SUB-PAGE CONTAINER -->
+      <!-- MAIN SUB-PAGES -->
       <main class="hud-pages">
-        <!-- PAGE 1: CONSOLE (CHAT & VOICE) -->
+        <!-- PAGE 1: TALK / CONSOLE -->
         <section class="hud-page active" id="page-console">
           <div class="chat-scroll" id="chat-messages">
             <div class="welcome-hud" id="welcome-screen">
-              <div class="welcome-ring"></div>
-              <div class="welcome-kicker">SYSTEM CORE READY // ENCRYPTED LOCAL VAULT</div>
-              <h2 class="welcome-title" id="welcome-title">GOOD AFTERNOON.</h2>
-              <p class="welcome-desc">Voice, Live Web Radar, Vision Optics, Background Tasks &amp; Browser Actions at your command.</p>
+              <div class="welcome-kicker">UNIFIED VOICE CORE // ON-DEVICE PRIVACY</div>
+              <h2 class="welcome-title" id="welcome-title">GOOD AFTERNOON, SIR.</h2>
+              <p class="welcome-desc">Tap the mic and speak naturally — auto-silence detection sends your command automatically.</p>
               <div class="quick-grid">
-                <button class="hud-chip" data-msg="What can you do?">[?] CAPABILITIES</button>
-                <button class="hud-chip" data-msg="Give me today's top tech news">[*] LIVE TECH INTEL</button>
-                <button class="hud-chip" data-msg="Open YouTube for me">[>] LAUNCH YOUTUBE</button>
-                <button class="hud-chip" data-msg="Generate an image of a futuristic cyberpunk command room">[+] GENERATE ART</button>
-                <button class="hud-chip" data-msg="Write a clean Python FastAPI starter script">[#] WRITE CODE</button>
-                <button class="hud-chip" data-action="open-vision">[O] SCAN CAMERA / SCREEN</button>
+                <button class="hud-chip" data-msg="What can you do?">CAPABILITIES</button>
+                <button class="hud-chip" data-msg="Give me today's top tech news">LIVE INTEL</button>
+                <button class="hud-chip" data-action="open-vision">LIVE LENS</button>
+                <button class="hud-chip" data-action="open-comms">CALL / MAIL</button>
+                <button class="hud-chip" data-msg="Open YouTube">LAUNCH YOUTUBE</button>
+                <button class="hud-chip" data-msg="Summarize my emails">INBOX BRIEF</button>
               </div>
             </div>
           </div>
 
-          <!-- FLOATING SPEECH INDICATOR -->
+          <!-- LIVE VOICE METER & TRANSCRIPT BAR -->
           <div class="speech-hud" id="speech-widget">
             <span class="rec-dot"></span>
             <span class="speech-hud-label" id="speech-label">LISTENING</span>
-            <span class="speech-hud-text" id="speech-widget-text">Speak your command...</span>
+            <div class="mic-meter-wrap"><div class="mic-meter-fill" id="mic-meter-fill"></div></div>
+            <span class="speech-hud-text" id="speech-widget-text">Speak now...</span>
           </div>
 
-          <!-- CONSOLE COMMAND BAR -->
-          <footer class="command-bar glass-hud">
+          <!-- VOICE-FIRST COMMAND BAR -->
+          <footer class="command-bar">
             <div class="command-input-wrap">
-              <span class="prompt-chevron">&gt;_</span>
-              <textarea id="message-input" rows="1" maxlength="32000" placeholder="Enter command or click mic to speak..."></textarea>
+              <button class="cmd-btn mic-hero" id="mic-btn" title="Tap to Talk (Auto-stops when you finish speaking) — Alt+J">
+                <svg class="mic-off-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+                <svg class="mic-on-ic" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+              </button>
+              <textarea id="message-input" rows="1" maxlength="32000" placeholder="Speak or type a command..."></textarea>
               <div class="command-actions">
-                <button class="cmd-btn" id="quick-cam-btn" title="Open Vision Lab (Camera / Screen)">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-                </button>
-                <button class="cmd-btn wake-btn" id="wake-btn" title="Toggle Wake-Word Mode ('Hey Jarvis') — Hotkey: Alt+J">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49"/><path d="M7.76 16.24a6 6 0 0 1 0-8.49"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M4.93 19.07a10 10 0 0 1 0-14.14"/></svg>
-                </button>
-                <button class="cmd-btn" id="mic-btn" title="Voice Input (Web Speech + Whisper Auto-Fallback) — Hotkey: Alt+J">
-                  <svg class="mic-off-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
-                  <svg class="mic-on-ic" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+                <button class="cmd-btn wake-btn" id="wake-btn" title="Wake-Word ('Hey Jarvis')">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49"/><path d="M7.76 16.24a6 6 0 0 1 0-8.49"/></svg>
                 </button>
                 <button class="cmd-btn tts-active" id="tts-btn" title="Toggle Spoken Voice">
                   <svg class="tts-on-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
                   <svg class="tts-off-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
                 </button>
-                <button class="cmd-btn stop-btn" id="stop-btn" title="Interrupt / Stop" style="display:none;">
+                <button class="cmd-btn stop-btn" id="stop-btn" title="Stop" style="display:none;">
                   <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
                 </button>
-                <button class="cmd-btn send-btn" id="send-btn" title="Transmit Command">
+                <button class="cmd-btn send-btn" id="send-btn" title="Send">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
                 </button>
               </div>
             </div>
             <div class="command-meta">
-              <span id="mode-label">CORE: UNIFIED AUTO-ROUTE</span>
-              <span id="wake-badge">WAKE: OFF</span>
-              <span id="voice-engine-badge">VOICE: AUTO</span>
-              <span id="mic-engine-badge">MIC: AUTO</span>
+              <span id="mic-engine-badge">MIC: AUTO VAD</span>
               <span id="char-count"></span>
             </div>
           </footer>
         </section>
 
-        <!-- PAGE 2: VISION LAB (WEBCAM + SCREEN CAPTURE + LOCAL SNAPSHOTS) -->
+        <!-- PAGE 2: LIVE LENS (GOOGLE LENS-STYLE REALTIME CAMERA & SCREEN) -->
         <section class="hud-page" id="page-vision">
           <div class="subpage-scroll">
             <div class="subpage-head">
-              <h2>// VISION LAB — OPTICAL &amp; SCREEN SENSORS</h2>
-              <p>Analyze live webcam frames or capture your browser screen. Snapshots stay stored only in your device's IndexedDB vault.</p>
+              <h2>// LIVE LENS — REAL-TIME VISION</h2>
+              <p>Point your rear camera at anything like Google Lens, or enable Live Scan to hear J.A.R.V.I.S describe what's in front of you in real time.</p>
             </div>
 
             <div class="vision-grid">
-              <div class="hud-card vision-stage">
+              <div class="hud-card px-card">
                 <div class="hud-card-title">
-                  <span>LIVE FEED</span>
+                  <span>OPTICAL FEED</span>
                   <span class="tag-mono" id="vision-feed-status">STANDBY</span>
                 </div>
                 <div class="video-frame">
@@ -166,33 +149,36 @@
                   <div class="reticle-corner tr"></div>
                   <div class="reticle-corner bl"></div>
                   <div class="reticle-corner br"></div>
-                  <div class="video-placeholder" id="video-placeholder">NO OPTICAL SIGNAL — START WEBCAM OR SCREEN SHARE</div>
+                  <div class="lens-scan-line" id="lens-scan-line"></div>
+                  <div class="video-placeholder" id="video-placeholder">TAP START CAMERA OR SCREEN SHARE</div>
                 </div>
                 <div class="btn-row">
-                  <button class="hud-btn primary" id="start-cam-btn">START WEBCAM</button>
-                  <button class="hud-btn accent" id="start-screen-btn">CAPTURE SCREEN</button>
-                  <button class="hud-btn danger" id="stop-feed-btn">STOP FEED</button>
+                  <button class="hud-btn primary" id="start-cam-btn">START CAMERA</button>
+                  <button class="hud-btn" id="flip-cam-btn">FLIP CAM</button>
+                  <button class="hud-btn accent" id="live-lens-btn">LIVE LENS: OFF</button>
+                  <button class="hud-btn" id="start-screen-btn">SCREEN</button>
+                  <button class="hud-btn danger" id="stop-feed-btn">STOP</button>
                 </div>
               </div>
 
-              <div class="hud-card">
-                <div class="hud-card-title"><span>VISUAL QUERY &amp; PRESETS</span></div>
-                <textarea id="vision-prompt" class="hud-textarea" rows="3" placeholder="Ask Jarvis about the current frame (e.g., Read all text, Debug this code error, What object am I holding?)"></textarea>
+              <div class="hud-card px-card">
+                <div class="hud-card-title"><span>LENS COMMANDS</span></div>
+                <textarea id="vision-prompt" class="hud-textarea" rows="2" placeholder="Ask about what's in front of you..."></textarea>
                 <div class="preset-row">
-                  <button class="hud-chip-sm" data-vprompt="Describe everything you see in detail.">DESCRIBE</button>
-                  <button class="hud-chip-sm" data-vprompt="Read and transcribe all visible text accurately (OCR).">OCR TEXT</button>
-                  <button class="hud-chip-sm" data-vprompt="Identify the object I am holding and give key facts about it.">IDENTIFY</button>
-                  <button class="hud-chip-sm" data-vprompt="Inspect the code or error message on my screen and explain how to fix it.">DEBUG SCREEN</button>
+                  <button class="hud-chip-sm" data-vprompt="Identify what is directly in front of the camera in 1-2 crisp sentences like J.A.R.V.I.S.">IDENTIFY</button>
+                  <button class="hud-chip-sm" data-vprompt="Read all visible text clearly (OCR).">READ TEXT</button>
+                  <button class="hud-chip-sm" data-vprompt="Translate all visible text into English and explain it briefly.">TRANSLATE</button>
+                  <button class="hud-chip-sm" data-vprompt="Inspect the code or error on screen and tell me how to fix it.">DEBUG CODE</button>
                 </div>
-                <button class="hud-btn primary full" id="analyze-frame-btn">SNAP &amp; ANALYZE FRAME</button>
-                <div class="vision-output" id="vision-output">Analysis readout will appear here...</div>
+                <button class="hud-btn primary full" id="analyze-frame-btn">SCAN &amp; SPEAK NOW</button>
+                <div class="vision-output" id="vision-output">Live Lens readout appears here...</div>
               </div>
             </div>
 
-            <div class="hud-card">
+            <div class="hud-card px-card">
               <div class="hud-card-title">
-                <span>LOCAL SNAPSHOT VAULT (ON-DEVICE ONLY)</span>
-                <button class="hud-btn sm danger" id="clear-snaps-btn">CLEAR SNAPSHOTS</button>
+                <span>ON-DEVICE SNAPSHOTS</span>
+                <button class="hud-btn sm danger" id="clear-snaps-btn">CLEAR</button>
               </div>
               <div class="snapshot-grid" id="snapshot-grid">
                 <div class="empty-note">No local snapshots yet.</div>
@@ -201,28 +187,90 @@
           </div>
         </section>
 
-        <!-- PAGE 3: REALTIME RADAR (LIVE WEB SEARCH INTELLIGENCE) -->
+        <!-- PAGE 3: COMMS HUB (CALLS, CALLER INTEL, MAIL WRITER & INBOX SUMMARIZER) -->
+        <section class="hud-page" id="page-comms">
+          <div class="subpage-scroll">
+            <div class="subpage-head">
+              <h2>// COMMS HUB — CALLS, CALLER INTEL &amp; MAIL</h2>
+              <p>Dial contacts, research unknown callers, draft emails, and summarize your inbox — all credentials &amp; contacts stay strictly on your device.</p>
+            </div>
+
+            <div class="sys-grid">
+              <!-- CALLER INTEL & DIALER -->
+              <div class="hud-card px-card">
+                <div class="hud-card-title"><span>CALLER INTEL &amp; QUICK DIAL</span></div>
+                <label class="field-label" for="caller-input">PHONE NUMBER OR CALLER NAME</label>
+                <input type="text" id="caller-input" class="hud-input" placeholder="e.g. +91 9876543210 or Mom or Swiggy" />
+                <div class="btn-row">
+                  <button class="hud-btn primary" id="caller-lookup-btn">FIND CALLER INFO</button>
+                  <button class="hud-btn accent" id="quick-call-btn">CALL NOW</button>
+                </div>
+                <div class="vision-output" id="caller-output">Enter a phone number or name to search your local contacts + public web intel.</div>
+              </div>
+
+              <!-- ON-DEVICE CONTACTS VAULT -->
+              <div class="hud-card px-card">
+                <div class="hud-card-title"><span>LOCAL CONTACTS (FOR VOICE CALLING)</span></div>
+                <div class="btn-row">
+                  <input type="text" id="contact-name" class="hud-input" style="flex:1;min-width:110px;" placeholder="Name (e.g. Mom)" />
+                  <input type="tel" id="contact-phone" class="hud-input" style="flex:1;min-width:130px;" placeholder="+91..." />
+                  <button class="hud-btn primary" id="add-contact-btn">ADD</button>
+                </div>
+                <div class="session-list" id="contacts-list">
+                  <div class="empty-note">Add contacts here so you can say "Call Mom" by voice.</div>
+                </div>
+              </div>
+
+              <!-- AI EMAIL WRITER -->
+              <div class="hud-card px-card">
+                <div class="hud-card-title"><span>AI EMAIL WRITER</span></div>
+                <input type="email" id="mail-to" class="hud-input" placeholder="To: recipient@example.com" />
+                <textarea id="mail-instruction" class="hud-textarea" rows="2" placeholder="What should the email say? (e.g. Ask professor for 2 days leave)"></textarea>
+                <div class="btn-row">
+                  <button class="hud-btn primary" id="draft-mail-btn">DRAFT EMAIL</button>
+                  <button class="hud-btn accent" id="open-mail-app-btn" style="display:none;">OPEN MAIL APP</button>
+                  <button class="hud-btn" id="copy-mail-btn" style="display:none;">COPY</button>
+                </div>
+                <div class="vision-output" id="mail-draft-output">Your drafted email will appear here...</div>
+              </div>
+
+              <!-- INBOX READER & SUMMARIZER -->
+              <div class="hud-card px-card">
+                <div class="hud-card-title"><span>INBOX SUMMARIZER &amp; ALERTS</span></div>
+                <p class="card-help">Uses your device-only IMAP App Password (configure in VAULT → Mail Link). Never stored on the server.</p>
+                <div class="btn-row">
+                  <button class="hud-btn primary" id="summarize-inbox-btn">SUMMARIZE INBOX</button>
+                  <button class="hud-btn accent" id="unread-alerts-btn">UNREAD ALERTS</button>
+                </div>
+                <div class="vision-output" id="mail-summary-output">Tap Summarize Inbox or say "Summarize my emails".</div>
+                <div class="session-list" id="mail-items-list"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- PAGE 4: REALTIME RADAR -->
         <section class="hud-page" id="page-radar">
           <div class="subpage-scroll">
             <div class="subpage-head">
-              <h2>// REALTIME RADAR — LIVE WEB INTELLIGENCE</h2>
-              <p>Run instant web sweeps powered by Tavily + Groq streaming with verified source citations.</p>
+              <h2>// REALTIME RADAR — LIVE WEB INTEL</h2>
+              <p>Instant web sweeps with verified sources.</p>
             </div>
-            <div class="hud-card">
+            <div class="hud-card px-card">
               <div class="radar-search-row">
-                <input type="text" id="radar-input" class="hud-input" placeholder="Scan live web intel (news, prices, scores, tech updates)..." />
-                <button class="hud-btn primary" id="radar-scan-btn">SCAN WEB</button>
+                <input type="text" id="radar-input" class="hud-input" placeholder="Scan live web intel..." />
+                <button class="hud-btn primary" id="radar-scan-btn">SCAN</button>
               </div>
             </div>
-            <div class="hud-card" id="radar-brief-card">
+            <div class="hud-card px-card">
               <div class="hud-card-title">
-                <span>SYNTHESIZED INTEL BRIEF</span>
+                <span>INTEL BRIEF</span>
                 <span class="tag-mono" id="radar-query-tag">IDLE</span>
               </div>
-              <div class="radar-answer" id="search-results-answer">Run a live scan or use Realtime Mode in Console to populate live intelligence here.</div>
+              <div class="radar-answer" id="search-results-answer">Run a live scan to populate intelligence here.</div>
             </div>
-            <div class="hud-card">
-              <div class="hud-card-title"><span>VERIFIED SOURCES</span></div>
+            <div class="hud-card px-card">
+              <div class="hud-card-title"><span>SOURCES</span></div>
               <div class="radar-sources" id="search-results-list">
                 <div class="empty-note">No live sources scanned yet.</div>
               </div>
@@ -230,103 +278,102 @@
           </div>
         </section>
 
-        <!-- PAGE 4: VAULT & SYSTEM (LOCAL HISTORY, VOICE STUDIO, PERMISSIONS, BYOK) -->
+        <!-- PAGE 5: VAULT & SYSTEM SETTINGS -->
         <section class="hud-page" id="page-vault">
           <div class="subpage-scroll">
             <div class="subpage-head">
               <h2>// VAULT &amp; SYSTEM CONTROL</h2>
-              <p>Your conversations stay in your browser's IndexedDB storage. Configure voice, browser permissions, and personal BYOK keys for sharing with friends.</p>
+              <p>All history, contacts, keys &amp; mail credentials stay strictly on this device.</p>
             </div>
 
             <div class="sys-grid">
               <!-- VOICE STUDIO -->
-              <div class="hud-card">
-                <div class="hud-card-title"><span>VOICE STUDIO &amp; WAKE-WORD</span></div>
-                <label class="field-label" for="tts-engine-select">TTS ENGINE (CLOUD + BROWSER FALLBACK)</label>
+              <div class="hud-card px-card">
+                <div class="hud-card-title"><span>VOICE STUDIO &amp; MIC</span></div>
+                <label class="field-label" for="tts-engine-select">TTS ENGINE</label>
                 <select id="tts-engine-select" class="hud-input">
                   <option value="auto">Auto (Edge Neural → Browser Fallback)</option>
-                  <option value="browser">Browser Voice Only (Offline / Render-Safe)</option>
+                  <option value="browser">Browser Voice Only (Instant / Offline)</option>
                   <option value="edge">Edge Neural Only</option>
                 </select>
-
-                <label class="field-label" for="voice-select">EDGE NEURAL VOICE PROFILE</label>
+                <label class="field-label" for="voice-select">J.A.R.V.I.S VOICE PROFILE</label>
                 <select id="voice-select" class="hud-input"></select>
-
-                <label class="field-label" for="browser-voice-select">BROWSER FALLBACK VOICE (ON-DEVICE)</label>
+                <label class="field-label" for="browser-voice-select">BROWSER FALLBACK VOICE</label>
                 <select id="browser-voice-select" class="hud-input">
-                  <option value="">Auto (Best English / British Voice)</option>
+                  <option value="">Auto (Best British / English Voice)</option>
                 </select>
-
-                <label class="field-label" for="wake-phrase-input">WAKE PHRASE(S) (COMMA-SEPARATED)</label>
-                <input type="text" id="wake-phrase-input" class="hud-input" value="hey jarvis, jarvis, ok jarvis" placeholder="hey jarvis, jarvis" autocomplete="off" />
-
+                <label class="field-label" for="wake-phrase-input">WAKE PHRASES</label>
+                <input type="text" id="wake-phrase-input" class="hud-input" value="hey jarvis, jarvis, ok jarvis" />
                 <div class="slider-row">
-                  <label class="field-label">SPEED: <span id="rate-val">+15%</span></label>
-                  <input type="range" id="rate-slider" min="-15" max="35" step="1" value="15" />
+                  <label class="field-label">SPEED: <span id="rate-val">+8%</span></label>
+                  <input type="range" id="rate-slider" min="-15" max="30" step="1" value="8" />
                 </div>
                 <div class="slider-row">
-                  <label class="field-label">PITCH: <span id="pitch-val">-2Hz</span></label>
-                  <input type="range" id="pitch-slider" min="-12" max="10" step="1" value="-2" />
+                  <label class="field-label">PITCH: <span id="pitch-val">-3Hz</span></label>
+                  <input type="range" id="pitch-slider" min="-12" max="10" step="1" value="-3" />
                 </div>
-
                 <div class="toggle-list">
-                  <label class="hud-toggle"><input type="checkbox" id="toggle-wake-word" /><span>Wake-Word Mode ("Hey Jarvis" — Chrome/Edge/Android)</span></label>
+                  <label class="hud-toggle"><input type="checkbox" id="toggle-wake-word" /><span>Wake-Word Mode ("Hey Jarvis")</span></label>
                   <label class="hud-toggle"><input type="checkbox" id="toggle-wake-rearm" checked /><span>Auto-Rearm Wake After Reply</span></label>
+                  <label class="hud-toggle"><input type="checkbox" id="toggle-whisper-mic" checked /><span>Smart Whisper Mic + Auto-Silence Stop (Recommended)</span></label>
                   <label class="hud-toggle"><input type="checkbox" id="toggle-thinking-sounds" checked /><span>Thinking Starter Audio</span></label>
                   <label class="hud-toggle"><input type="checkbox" id="toggle-voice-interrupt" checked /><span>Voice Interrupt (Barge-In)</span></label>
-                  <label class="hud-toggle"><input type="checkbox" id="toggle-whisper-mic" /><span>Force Whisper Mic (Best for Brave/Mobile)</span></label>
-                  <label class="hud-toggle"><input type="checkbox" id="toggle-local-only" checked /><span>Strict On-Device History (Zero Server Disk Write)</span></label>
+                  <label class="hud-toggle"><input type="checkbox" id="toggle-local-only" checked /><span>Strict On-Device History</span></label>
                 </div>
-                <p class="card-help">Hotkey <strong>Alt+J</strong> triggers instant voice listening from any browser (including Brave, where Web Speech wake-word may be blocked).</p>
-
-                <button class="hud-btn accent full" id="test-voice-btn">TEST VOICE OUTPUT</button>
+                <button class="hud-btn accent full" id="test-voice-btn">TEST J.A.R.V.I.S VOICE</button>
               </div>
 
-              <!-- BYOK FRIEND MODE -->
-              <div class="hud-card">
-                <div class="hud-card-title"><span>BYOK API KEYS (DEVICE-ONLY)</span></div>
-                <p class="card-help">Stored ONLY in this browser's localStorage and sent via encrypted HTTPS headers. Perfect when sharing your hosted J.A.R.V.I.S URL with a friend so they use their own free Groq/Tavily quota.</p>
-                <label class="field-label" for="byok-groq">PERSONAL GROQ API KEY (OPTIONAL)</label>
-                <input type="password" id="byok-groq" class="hud-input" placeholder="gsk_... (leave blank to use server .env)" autocomplete="off" />
-                <label class="field-label" for="byok-tavily">PERSONAL TAVILY API KEY (OPTIONAL)</label>
-                <input type="password" id="byok-tavily" class="hud-input" placeholder="tvly-... (for Realtime Web Radar)" autocomplete="off" />
+              <!-- BYOK & OPTIONAL MAIL LINK -->
+              <div class="hud-card px-card">
+                <div class="hud-card-title"><span>BYOK API KEYS &amp; MAIL LINK (DEVICE-ONLY)</span></div>
+                <label class="field-label" for="byok-groq">GROQ API KEY (OPTIONAL)</label>
+                <input type="password" id="byok-groq" class="hud-input" placeholder="gsk_..." autocomplete="off" />
+                <label class="field-label" for="byok-tavily">TAVILY API KEY (OPTIONAL)</label>
+                <input type="password" id="byok-tavily" class="hud-input" placeholder="tvly-..." autocomplete="off" />
+                <hr class="hud-sep" />
+                <label class="field-label" for="mail-host">IMAP HOST (OPT-IN INBOX READER)</label>
+                <input type="text" id="mail-host" class="hud-input" value="imap.gmail.com" placeholder="imap.gmail.com" />
+                <label class="field-label" for="mail-user">YOUR EMAIL ADDRESS</label>
+                <input type="email" id="mail-user" class="hud-input" placeholder="you@gmail.com" autocomplete="off" />
+                <label class="field-label" for="mail-pass">GMAIL APP PASSWORD (16-CHAR)</label>
+                <input type="password" id="mail-pass" class="hud-input" placeholder="xxxx xxxx xxxx xxxx" autocomplete="off" />
                 <div class="btn-row">
-                  <button class="hud-btn primary" id="save-byok-btn">SAVE KEYS ON DEVICE</button>
-                  <button class="hud-btn danger" id="clear-byok-btn">CLEAR KEYS</button>
+                  <button class="hud-btn primary" id="save-byok-btn">SAVE ON DEVICE</button>
+                  <button class="hud-btn danger" id="clear-byok-btn">CLEAR ALL</button>
                 </div>
               </div>
 
-              <!-- BROWSER PERMISSIONS & QUICK LAUNCHER -->
-              <div class="hud-card">
-                <div class="hud-card-title"><span>BROWSER PERMISSIONS &amp; ACTIONS</span></div>
-                <div class="perm-list">
-                  <div class="perm-item"><span>Microphone Access</span><button class="hud-btn sm" id="perm-mic-btn">GRANT / TEST</button></div>
-                  <div class="perm-item"><span>Camera Optics</span><button class="hud-btn sm" id="perm-cam-btn">GRANT / TEST</button></div>
-                  <div class="perm-item"><span>Desktop Notifications</span><button class="hud-btn sm" id="perm-notif-btn">ENABLE</button></div>
-                  <div class="perm-item"><span>Clipboard Read/Write</span><button class="hud-btn sm" id="perm-clip-btn">TEST COPY</button></div>
-                </div>
-                <label class="field-label" style="margin-top:12px;">QUICK BROWSER LAUNCHER</label>
+              <!-- QUICK APP LAUNCHER & PERMISSIONS -->
+              <div class="hud-card px-card">
+                <div class="hud-card-title"><span>DEVICE LAUNCHER &amp; PERMISSIONS</span></div>
                 <div class="preset-row">
                   <button class="hud-chip-sm" data-launch="https://www.youtube.com">YOUTUBE</button>
-                  <button class="hud-chip-sm" data-launch="https://github.com">GITHUB</button>
-                  <button class="hud-chip-sm" data-launch="https://www.google.com">GOOGLE</button>
+                  <button class="hud-chip-sm" data-launch="https://web.whatsapp.com">WHATSAPP</button>
+                  <button class="hud-chip-sm" data-launch="https://mail.google.com">GMAIL</button>
                   <button class="hud-chip-sm" data-launch="https://open.spotify.com">SPOTIFY</button>
+                  <button class="hud-chip-sm" data-launch="https://maps.google.com">MAPS</button>
+                  <button class="hud-chip-sm" data-launch="https://github.com">GITHUB</button>
+                </div>
+                <div class="perm-list" style="margin-top:8px;">
+                  <div class="perm-item"><span>Microphone</span><button class="hud-btn sm" id="perm-mic-btn">GRANT</button></div>
+                  <div class="perm-item"><span>Camera</span><button class="hud-btn sm" id="perm-cam-btn">GRANT</button></div>
+                  <div class="perm-item"><span>Notifications</span><button class="hud-btn sm" id="perm-notif-btn">ENABLE</button></div>
                 </div>
               </div>
 
-              <!-- ON-DEVICE CHAT VAULT -->
-              <div class="hud-card">
+              <!-- LOCAL CHAT ARCHIVE -->
+              <div class="hud-card px-card">
                 <div class="hud-card-title">
-                  <span>LOCAL CHAT ARCHIVE (INDEXEDDB)</span>
+                  <span>LOCAL CHAT VAULT</span>
                   <span class="tag-mono" id="vault-count">0 SESSIONS</span>
                 </div>
                 <div class="session-list" id="session-list">
                   <div class="empty-note">No saved local sessions yet.</div>
                 </div>
                 <div class="btn-row">
-                  <button class="hud-btn accent" id="export-vault-btn">EXPORT JSON</button>
-                  <label class="hud-btn" style="cursor:pointer;">IMPORT JSON<input type="file" id="import-vault-input" accept=".json" hidden /></label>
-                  <button class="hud-btn danger" id="wipe-vault-btn">WIPE DEVICE</button>
+                  <button class="hud-btn accent" id="export-vault-btn">EXPORT</button>
+                  <label class="hud-btn" style="cursor:pointer;">IMPORT<input type="file" id="import-vault-input" accept=".json" hidden /></label>
+                  <button class="hud-btn danger" id="wipe-vault-btn">WIPE</button>
                 </div>
               </div>
             </div>
@@ -334,14 +381,14 @@
         </section>
       </main>
 
-      <!-- RIGHT TELEMETRY RAIL (COLLAPSIBLE) -->
-      <aside class="hud-telemetry-drawer glass-hud" id="activity-panel">
+      <!-- TELEMETRY DRAWER -->
+      <aside class="hud-telemetry-drawer" id="activity-panel">
         <div class="drawer-head">
           <span>BRAIN TELEMETRY</span>
-          <button class="hud-icon-btn sm" id="activity-close" title="Close">&times;</button>
+          <button class="hud-icon-btn sm" id="activity-close">&times;</button>
         </div>
         <div class="telemetry-log" id="activity-list">
-          <div class="empty-note">Transmit a command to inspect live neural routing &amp; latency.</div>
+          <div class="empty-note">Transmit a command to inspect neural routing.</div>
         </div>
       </aside>
     </div>
@@ -349,7 +396,7 @@
 
   <div class="toast-stack" id="toast-container"></div>
 
-  <script src="/orb.js?v=2.3"></script>
-  <script src="/script.js?v=2.3"></script>
+  <script src="/orb.js?v=3.0"></script>
+  <script src="/script.js?v=3.0"></script>
 </body>
 </html>

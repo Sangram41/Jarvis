@@ -31,8 +31,32 @@ class ChatHistory(BaseModel):
 
 
 class TTSTestRequest(BaseModel):
-    text: str = Field(default="All systems online. J.A.R.V.I.S tactical interface ready.", max_length=500)
+    text: str = Field(default="All systems online, sir. J.A.R.V.I.S tactical interface is at your service.", max_length=500)
     voice: Optional[str] = None
     rate: Optional[str] = None
     pitch: Optional[str] = None
     tts_engine: str = "auto"
+
+
+class MailSummaryRequest(BaseModel):
+    limit: int = Field(default=6, ge=1, le=15)
+    unread_only: bool = False
+    tts: bool = True
+    tts_engine: str = "auto"
+    voice: Optional[str] = None
+    rate: Optional[str] = None
+    pitch: Optional[str] = None
+
+
+class MailDraftRequest(BaseModel):
+    to: str = ""
+    instruction: str = Field(..., min_length=2, max_length=2000)
+
+
+class CallerLookupRequest(BaseModel):
+    query: str = Field(..., min_length=2, max_length=200)
+    tts: bool = True
+    tts_engine: str = "auto"
+    voice: Optional[str] = None
+    rate: Optional[str] = None
+    pitch: Optional[str] = None

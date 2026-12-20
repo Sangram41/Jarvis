@@ -1,5 +1,9 @@
-const CACHE_NAME = 'jarvis-hud-v2.3';
-const SHELL_ASSETS = ['/', '/index.html', '/style.css', '/script.js', '/orb.js', '/viewer.html', '/manifest.json', '/icon.svg'];
+const CACHE_NAME = 'jarvis-hud-v3.0';
+const SHELL_ASSETS = [
+  '/', '/index.html', '/style.css?v=3.0', '/script.js?v=3.0', '/orb.js?v=3.0',
+  '/viewer.html', '/manifest.json', '/icon.svg',
+  '/fonts/doto.woff2', '/fonts/martian-mono.woff2'
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(SHELL_ASSETS)).catch(() => {}));
@@ -16,16 +20,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET') return;
-  if (
-    url.pathname.startsWith('/chat') ||
-    url.pathname.startsWith('/tasks') ||
-    url.pathname.startsWith('/stt') ||
-    url.pathname.startsWith('/tts') ||
-    url.pathname.startsWith('/health') ||
-    url.pathname.startsWith('/voices')
-  ) {
-    return;
-  }
+  if (/^\/(chat|tasks|stt|tts|health|voices|mail|caller)/.test(url.pathname)) return;
   event.respondWith(
     fetch(event.request)
       .then((res) => {

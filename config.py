@@ -80,8 +80,8 @@ TASK_EXECUTION_TIMEOUT = int(os.getenv("TASK_EXECUTION_TIMEOUT", "30"))
 VISION_MAX_IMAGE_BYTES = int(os.getenv("VISION_MAX_IMAGE_BYTES", "5000000"))
 
 TTS_VOICE = os.getenv("TTS_VOICE", "en-GB-RyanNeural").strip()
-TTS_RATE = os.getenv("TTS_RATE", "+15%").strip()
-TTS_PITCH = os.getenv("TTS_PITCH", "-2Hz").strip()
+TTS_RATE = os.getenv("TTS_RATE", "+8%").strip()
+TTS_PITCH = os.getenv("TTS_PITCH", "-3Hz").strip()
 
 CLOUD_LIGHTWEIGHT = os.getenv("CLOUD_LIGHTWEIGHT", "false").strip().lower() in ("1", "true", "yes")
 EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"

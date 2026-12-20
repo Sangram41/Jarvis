@@ -16,7 +16,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.models import ChatRequest, ChatResponse, TTSTestRequest
+from app.models import ChatRequest, ChatResponse, TTSTestRequest, MailSummaryRequest, MailDraftRequest, CallerLookupRequest
+from app.services.mail_service import fetch_recent_emails
 from app.services.brain_service import BrainService
 from app.services.chat_service import ChatService
 from app.services.groq_service import GroqService
@@ -39,12 +40,13 @@ RATE_LIMIT_MESSAGE = (
 )
 
 CURATED_VOICES = [
-    {"id": "en-GB-RyanNeural", "label": "J.A.R.V.I.S Classic (Ryan — British Male)", "default_rate": "+15%", "default_pitch": "-2Hz"},
-    {"id": "en-GB-ThomasNeural", "label": "Tactical Butler (Thomas — British Male)", "default_rate": "+12%", "default_pitch": "-4Hz"},
-    {"id": "en-US-ChristopherNeural", "label": "Command Core (Christopher — US Male)", "default_rate": "+12%", "default_pitch": "-3Hz"},
-    {"id": "en-AU-WilliamNeural", "label": "Smooth Neural (William — Australian Male)", "default_rate": "+14%", "default_pitch": "-2Hz"},
-    {"id": "en-IN-PrabhatNeural", "label": "India Command (Prabhat — Indian Male)", "default_rate": "+12%", "default_pitch": "-2Hz"},
-    {"id": "en-GB-SoniaNeural", "label": "F.R.I.D.A.Y (Sonia — British Female)", "default_rate": "+12%", "default_pitch": "+0Hz"},
+    {"id": "en-GB-RyanNeural", "label": "J.A.R.V.I.S (Ryan — Composed British Male)", "default_rate": "+8%", "default_pitch": "-3Hz"},
+    {"id": "en-GB-ThomasNeural", "label": "J.A.R.V.I.S Deep (Thomas — Calm British Male)", "default_rate": "+6%", "default_pitch": "-4Hz"},
+    {"id": "en-GB-OllieMultilingualNeural", "label": "J.A.R.V.I.S Natural (Ollie — Human British Male)", "default_rate": "+5%", "default_pitch": "-2Hz"},
+    {"id": "en-US-AndrewMultilingualNeural", "label": "Human Core (Andrew — Warm Natural Male)", "default_rate": "+6%", "default_pitch": "-2Hz"},
+    {"id": "en-AU-WilliamNeural", "label": "Smooth Neural (William — Australian Male)", "default_rate": "+8%", "default_pitch": "-2Hz"},
+    {"id": "en-IN-PrabhatNeural", "label": "India Command (Prabhat — Indian Male)", "default_rate": "+8%", "default_pitch": "-2Hz"},
+    {"id": "en-GB-SoniaNeural", "label": "F.R.I.D.A.Y (Sonia — British Female)", "default_rate": "+8%", "default_pitch": "+0Hz"},
 ]
 
 vector_store_service: Optional[VectorStoreService] = None
@@ -161,7 +163,7 @@ async def api_info():
 async def health():
     return {
         "status": "healthy",
-        "version": "2.3",
+        "version": "3.0",
         "chat_model": GROQ_MODEL,
         "brain_model": INTENT_CLASSIFY_MODEL,
         "vision_model": GROQ_VISION_MODEL,
@@ -435,6 +437,126 @@ async def chat_realtime(
     )
     return ChatResponse(response=text, session_id=session_id)
 
+
+
+@app.post("/mail/summary")
+async def mail_summary(
+    request: MailSummaryRequest,
+    x_mail_host: Optional[str] = Header(default="imap.gmail.com"),
+    x_mail_user: Optional[str] = Header(default=None),
+    x_mail_pass: Optional[str] = Header(default=None),
+    x_groq_key: Optional[str] = Header(default=None),
+):
+    """Fetch and summarize recent emails using user-supplied IMAP credentials (stateless, never stored)."""
+    if not x_mail_user or not x_mail_pass:
+        raise HTTPException(status_code=400, detail="Enter your Email + App Password in VAULT / SYS > Mail Link (stored only on your device).")
+    try:
+        emails = await asyncio.to_thread(
+            fetch_recent_emails, x_mail_host or "imap.gmail.com", x_mail_user, x_mail_pass, request.limit, request.unread_only
+        )
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Mail login/fetch failed: {e}")
+
+    if not emails:
+        summary = "Your inbox has no matching messages right now, sir."
+    else:
+        digest = "\n".join([f"- From: {m['from']} | Subject: {m['subject']} | Preview: {m['snippet']}" for m in emails])
+        prompt = (
+            "Summarize these recent emails concisely in 2-4 spoken sentences like J.A.R.V.I.S. "
+            "Highlight any urgent alerts, OTPs, deadlines, or important senders first:\n\n" + digest
+        )
+        try:
+            summary = await asyncio.to_thread(
+                groq_service.get_response, prompt, [], None, x_groq_key
+            ) if groq_service else digest
+        except Exception:
+            summary = f"You have {len(emails)} recent emails. Latest from {emails[0]['from']} about {emails[0]['subject']}."
+
+    audio_b64 = ""
+    fallback = False
+    if request.tts and summary:
+        if (request.tts_engine or "auto").lower() == "browser":
+            fallback = True
+        else:
+            try:
+                audio_b64 = await _tts_base64(summary, request.voice, request.rate, request.pitch)
+                if not audio_b64:
+                    fallback = True
+            except Exception:
+                fallback = True
+
+    return {"emails": emails, "summary": summary, "audio": audio_b64, "fallback": fallback}
+
+
+@app.post("/mail/draft")
+async def mail_draft(
+    request: MailDraftRequest,
+    x_groq_key: Optional[str] = Header(default=None),
+):
+    """Draft a clean, ready-to-send email (subject + body) for 1-tap mailto launch."""
+    if not groq_service:
+        raise HTTPException(status_code=503, detail="Groq service not initialized")
+    prompt = (
+        f"Draft a clear, natural email to '{request.to or 'recipient'}' based on this request: {request.instruction}\n"
+        "Respond strictly in this format:\nSUBJECT: <concise subject>\nBODY:\n<email body>"
+    )
+    try:
+        raw = await asyncio.to_thread(groq_service.get_response, prompt, [], None, x_groq_key)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Draft failed: {e}")
+
+    subject, body = "Quick Note", raw.strip()
+    if "SUBJECT:" in raw and "BODY:" in raw:
+        parts = raw.split("BODY:", 1)
+        subject = parts[0].replace("SUBJECT:", "").strip().splitlines()[0].strip()
+        body = parts[1].strip()
+    return {"to": request.to, "subject": subject, "body": body}
+
+
+@app.post("/caller/lookup")
+async def caller_lookup(
+    request: CallerLookupRequest,
+    x_groq_key: Optional[str] = Header(default=None),
+    x_tavily_key: Optional[str] = Header(default=None),
+):
+    """Search public web intel for a phone number, business, or caller name."""
+    if not realtime_service:
+        raise HTTPException(status_code=503, detail="Realtime service not initialized")
+    q = f"who is calling phone number OR caller identity {request.query}"
+    search_text, payload = await asyncio.to_thread(
+        realtime_service.search_tavily_structured, q, 5, x_tavily_key
+    )
+    prompt = (
+        f"The user wants caller intelligence for: '{request.query}'. "
+        "Using the public web results below, state clearly in 2-3 spoken sentences who this caller/business might be, "
+        "whether there are spam/scam reports, or honestly state if no public info was found.\n\n"
+        + (search_text or "No public web results found.")
+    )
+    try:
+        brief = await asyncio.to_thread(groq_service.get_response, prompt, [], None, x_groq_key)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Caller lookup failed: {e}")
+
+    audio_b64 = ""
+    fallback = False
+    if request.tts and brief:
+        if (request.tts_engine or "auto").lower() == "browser":
+            fallback = True
+        else:
+            try:
+                audio_b64 = await _tts_base64(brief, request.voice, request.rate, request.pitch)
+                if not audio_b64:
+                    fallback = True
+            except Exception:
+                fallback = True
+
+    return {
+        "query": request.query,
+        "brief": brief,
+        "sources": (payload or {}).get("results", []),
+        "audio": audio_b64,
+        "fallback": fallback,
+    }
 
 # Mount frontend static files LAST so all API POST/GET routes match first!
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
