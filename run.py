@@ -1,3 +1,4 @@
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -39,7 +40,7 @@ if __name__ == "__main__":
     try:
         uvicorn.run(
         "app.main:app",
-        host="0.0.0.0",
+        host=os.getenv("JARVIS_HOST", "127.0.0.1"),
         port=8000,
         reload=True
         )

@@ -300,7 +300,7 @@ class BrainService:
         self, user_message: str, task_types: List[str],
         chat_history: Optional[List[Tuple[str, str]]] = None,
     ) -> List[Tuple[str, dict]]:
-        from app.services.decision_types import ROUTE_TO_INTENT, INTENT_OPEN
+        from app.services.decision_types import ROUTE_TO_INTENT
 
         decisions = getattr(self, '_last_task_decisions', [])
 
@@ -312,8 +312,14 @@ class BrainService:
                 payload = {"message": user_message, "raw": user_message}
 
                 if task_type == "open":
-                    url = self._resolve_open_query(clean_query) if clean_query else "https://www.google.com"
-                    payload["url"] = url
+                    if clean_query:
+                        payload["url"] = self._resolve_open_query(clean_query)
+                    else:
+                        # Rule-based fallback gives no query: extract the site from the message itself.
+                        extracted = self._extract_payload("open", user_message)
+                        for p in (extracted if isinstance(extracted, list) else [extracted]):
+                            intents.append((intent_key, p))
+                        continue
                 elif task_type == "play":
                     payload["query"] = clean_query or user_message
                 elif task_type in ("google_search", "youtube_search"):
@@ -945,13 +951,11 @@ Classify. Output EXACTLY ONE category name."""
         ]
 
         best_start = -1
-        best_trigger = ""
 
         for t in triggers:
             pos = lower.find(t)
             if pos >= 0 and (best_start < 0 or pos < best_start):
                 best_start = pos
-                best_trigger = t
 
         if best_start < 0:
             return m

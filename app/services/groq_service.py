@@ -5,7 +5,7 @@ from langchain_core.messages import HumanMessage, AIMessage
 
 import logging
 
-from config import GROQ_API_KEYS, GROQ_MODEL, JARVIS_SYSTEM_PROMPT
+from config import GROQ_API_KEYS, GROQ_MODEL, JARVIS_SYSTEM_PROMPT, GENERAL_CHAT_ADDENDUM
 from app.services.vector_store import VectorStoreService
 from app.utils.time_info import get_time_information
 
@@ -171,7 +171,7 @@ class GroqService:
 
             # Build system message: personality + current time + retrieved context.
             time_info = get_time_information()
-            system_message = JARVIS_SYSTEM_PROMPT + f"\n\nCurrent time and date: {time_info}"
+            system_message = JARVIS_SYSTEM_PROMPT + GENERAL_CHAT_ADDENDUM + f"\n\nCurrent time and date: {time_info}"
             if context:
                 system_message += f"\n\nRelevant context from your learning data and past conversations:\n{escape_curly_braces(context)}"
 

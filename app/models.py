@@ -19,6 +19,7 @@ class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=32_000)
     session_id: Optional[str] = None
     tts: bool = False
+    imgbase64: Optional[str] = None
 
 class ChatResponse(BaseModel):
     """

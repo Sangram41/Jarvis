@@ -1,21 +1,21 @@
-from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from contextlib import asynccontextmanager
-import uvicorn
-import logging
-from pathlib import Path
-from fastapi.staticfiles import StaticFiles
-from app.models import ChatRequest, ChatResponse
-import json
-from fastapi.responses import StreamingResponse
 import asyncio
 import base64
 import json
+import logging
 import os
 import re
+from contextlib import asynccontextmanager
+from pathlib import Path
+
 import edge_tts
+import uvicorn
 from dotenv import load_dotenv
-from fastapi.responses import StreamingResponse
+from fastapi import FastAPI, Header, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+
+from app.models import ChatRequest, ChatResponse
 
 load_dotenv()
 
@@ -50,8 +50,11 @@ from app.services.vector_store import VectorStoreService
 from app.services.groq_service import GroqService
 from app.services.realtime_service import RealtimeGroqService
 from app.services.chat_service import ChatService
-from config import VECTOR_STORE_DIR
-from langchain_community.vectorstores import FAISS
+from app.services.brain_service import BrainService
+from app.services.task_executor import TaskExecutor
+from app.services.task_manager import TaskManager
+from app.services.vision_service import VisionService
+from app.services.decision_types import HEAVY_INTENTS, INTENT_CHAT
 
 # ------------------------------------------------------------------------------
 # LOGGING
@@ -72,6 +75,10 @@ vector_store_service: VectorStoreService = None
 groq_service: GroqService = None
 realtime_service: RealtimeGroqService = None
 chat_service: ChatService = None
+brain_service: BrainService = None
+task_executor: TaskExecutor = None
+task_manager: TaskManager = None
+vision_service: VisionService = None
 
 
 def print_title():
@@ -123,6 +130,7 @@ async def lifespan(app: FastAPI):
     All services are stored as global variables so they can be accessed by API endpoints.
     """
     global vector_store_service, groq_service, realtime_service, chat_service
+    global brain_service, task_executor, task_manager, vision_service
 
     print_title()
     logger.info("=" * 60)
@@ -151,6 +159,12 @@ async def lifespan(app: FastAPI):
         chat_service = ChatService(groq_service, realtime_service)
         logger.info("Chat service initialized successfully")
 
+        brain_service = BrainService(groq_service)
+        task_executor = TaskExecutor(groq_service)
+        task_manager = TaskManager(task_executor)
+        vision_service = VisionService()
+        logger.info("Brain, task and vision services initialized successfully")
+
         # Startup complete
         logger.info("=" * 60)
         logger.info("Service Status:")
@@ -171,6 +185,8 @@ async def lifespan(app: FastAPI):
         if chat_service:
             for session_id in list(chat_service.sessions.keys()):
                 chat_service.save_chat_session(session_id)
+        if task_manager:
+            task_manager.shutdown()
         logger.info("All sessions saved. Goodbye!")
 
     except Exception as e:
@@ -190,7 +206,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -305,69 +321,215 @@ async def get_chat_history(session_id: str):
         raise HTTPException(status_code=500, detail=f"Error retrieving history: {str(e)}")
 
 # ------------------------------------------------------------------------------
-# STANDALONE RUN (python -m app.main)
+# STREAMING HELPERS
 # ------------------------------------------------------------------------------
-def run():
-    """Start the uvicorn server (same as run.py; used if someone does python -m app.main)."""
-    uvicorn.run(
-        "app.main:app",
-        host="0.0.0.0",
-        port=8000,
-        reload=True,
-        log_level="info"
-    )
 
-from fastapi import Header
+def _sse(payload: dict) -> str:
+    return f"data: {json.dumps(payload)}\n\n"
+
+
+def _error_text(exc: Exception) -> str:
+    return RATE_LIMIT_MESSAGE if _is_rate_limit_error(exc) else f"Error processing chat: {exc}"
+
+
+def _require_chat():
+    if not chat_service:
+        raise HTTPException(status_code=503, detail="Chat service not initialized")
+
+
+def _open_session(session_id):
+    try:
+        return chat_service.get_or_create_session(session_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+async def _stream(session_id: str, work, tts: bool, persist: bool = True):
+    """
+    Run `work()` (a blocking function returning {"text", "actions", "background_tasks"})
+    in a worker thread and yield the result as server-sent events in the format
+    the frontend expects: session_id, actions, background_tasks, chunk, audio, done.
+    """
+    try:
+        result = await asyncio.to_thread(work)
+    except Exception as e:
+        logger.error("Streaming error: %s", e, exc_info=True)
+        yield _sse({"session_id": session_id, "error": _error_text(e)})
+        yield _sse({"done": True})
+        return
+
+    text = result.get("text", "")
+    yield _sse({"session_id": session_id})
+    if result.get("actions"):
+        yield _sse({"actions": result["actions"]})
+    if result.get("background_tasks"):
+        yield _sse({"background_tasks": result["background_tasks"]})
+    yield _sse({"chunk": text})
+
+    if persist:
+        chat_service.save_chat_session(session_id)
+
+    if tts and text:
+        try:
+            audio_b64 = await _tts_base64(text)
+            if audio_b64:
+                yield _sse({"audio": audio_b64})
+        except Exception as tts_err:
+            logger.warning("TTS failed: %s", tts_err)
+    yield _sse({"done": True})
+
+
+def _jarvis_work(session_id: str, message: str, img_b64):
+    """Brain-routed handling of one message (runs in a worker thread)."""
+    chat_service.add_message(session_id, "user", message)
+    history = chat_service.format_history_for_llm(session_id, exclude_last=True)
+
+    # Camera image supplied: describe it directly.
+    if img_b64:
+        text = vision_service.describe_image(img_b64, message)
+        chat_service.add_message(session_id, "assistant", text)
+        return {"text": text}
+
+    category, _, _ = brain_service.classify_primary(message, history)
+    actions, background, text = {}, [], ""
+
+    if category in ("task", "mixed"):
+        task_types, _, _ = brain_service.classify_task(message, history)
+        intents = brain_service.extract_task_payloads(message, task_types, history)
+
+        instant = []
+        for intent_type, payload in intents:
+            if intent_type in HEAVY_INTENTS:
+                task_id = task_manager.submit(intent_type, payload, history)
+                background.append({
+                    "task_id": task_id,
+                    "type": intent_type,
+                    "label": (payload.get("prompt") or payload.get("message") or "")[:100],
+                })
+            elif intent_type != INTENT_CHAT:
+                instant.append((intent_type, payload))
+
+        if instant:
+            resp = task_executor.execute(instant, history)
+            actions = {
+                "wopens": resp.wopens, "plays": resp.plays, "images": resp.images,
+                "contents": resp.contents, "googlesearches": resp.googlesearches,
+                "youtubesearches": resp.youtubesearches,
+            }
+            text = resp.text
+        elif background:
+            text = "On it. I'll let you know when it's ready."
+
+        if category == "mixed":
+            answer = groq_service.get_response(question=message, chat_history=history)
+            text = f"{answer} {text}".strip()
+
+    elif category == "camera":
+        text = "Open your webcam first, then ask me again and I'll tell you what I see."
+    elif category == "realtime" and realtime_service:
+        text = realtime_service.get_response(question=message, chat_history=history)
+    else:
+        text = groq_service.get_response(question=message, chat_history=history)
+
+    chat_service.add_message(session_id, "assistant", text)
+    return {"text": text, "actions": actions, "background_tasks": background}
+
+
+# ------------------------------------------------------------------------------
+# STREAMING ENDPOINTS
+# ------------------------------------------------------------------------------
 
 @app.post("/chat/stream")
 async def chat_stream(
     request: ChatRequest,
     x_ephemeral_session: str | None = Header(default=None),
 ):
-    ephemeral = (x_ephemeral_session == "1")
-    session_id = request.session_id or "local-device"
-    # Run LLM / SSE streaming...
-    if not ephemeral and chat_service:
-        chat_service.save_chat_session(session_id)
+    """General chat (no web search). Header X-Ephemeral-Session: 1 skips saving to disk."""
+    _require_chat()
+    session_id = _open_session(request.session_id)
+    ephemeral = x_ephemeral_session == "1"
+
+    def work():
+        return {"text": chat_service.process_message(session_id, request.message)}
+
+    return StreamingResponse(
+        _stream(session_id, work, request.tts, persist=not ephemeral),
+        media_type="text/event-stream",
+    )
+
 
 @app.post("/chat/realtime/stream")
 async def chat_realtime_stream(request: ChatRequest):
-    if not chat_service:
-        raise HTTPException(status_code=503, detail="Chat service not initialized")
+    _require_chat()
     if not realtime_service:
         raise HTTPException(status_code=503, detail="Realtime service not initialized")
+    session_id = _open_session(request.session_id)
 
-    try:
-        session_id = chat_service.get_or_create_session(request.session_id)
-        response_text = await asyncio.to_thread(
-            chat_service.process_realtime_message, session_id, request.message
-        )
-        chat_service.save_chat_session(session_id)
-    except ValueError as e:
-        logger.warning(f"Invalid session_id: {e}")
-        raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        if _is_rate_limit_error(e):
-            logger.warning(f"Rate limit hit: {e}")
-            raise HTTPException(status_code=429, detail=RATE_LIMIT_MESSAGE)
-        logger.error(f"Error processing realtime chat: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Error processing chat: {str(e)}")
+    def work():
+        return {"text": chat_service.process_realtime_message(session_id, request.message)}
 
-    async def event_stream():
-        yield f"data: {json.dumps({'session_id': session_id, 'chunk': response_text})}\n\n"
-        if request.tts and response_text:
-            try:
-                audio_b64 = await _tts_base64(response_text)
-                if audio_b64:
-                    yield f"data: {json.dumps({'audio': audio_b64})}\n\n"
-            except Exception as tts_err:
-                logger.warning(f"TTS failed: {tts_err}")
-        yield f"data: {json.dumps({'done': True})}\n\n"
+    return StreamingResponse(_stream(session_id, work, request.tts), media_type="text/event-stream")
 
-    return StreamingResponse(event_stream(), media_type="text/event-stream")
 
+@app.post("/chat/jarvis/stream")
+async def chat_jarvis_stream(request: ChatRequest):
+    """Brain-routed chat: classifies the message, runs tasks, vision, realtime or general chat."""
+    _require_chat()
+    if not (brain_service and task_executor and task_manager and vision_service):
+        raise HTTPException(status_code=503, detail="Jarvis services not initialized")
+    session_id = _open_session(request.session_id)
+
+    def work():
+        return _jarvis_work(session_id, request.message, request.imgbase64)
+
+    return StreamingResponse(_stream(session_id, work, request.tts), media_type="text/event-stream")
+
+
+# ------------------------------------------------------------------------------
+# BACKGROUND TASK ENDPOINTS (image generation, content writing)
+# ------------------------------------------------------------------------------
+
+@app.get("/tasks/{task_id}")
+async def get_task(task_id: str):
+    if not task_manager:
+        raise HTTPException(status_code=503, detail="Task manager not initialized")
+    task_manager.cleanup_old()
+    data = task_manager.get_serializable(task_id)
+    if not data:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return data
+
+
+@app.get("/tasks/{task_id}/image")
+async def get_task_image(task_id: str):
+    if not task_manager:
+        raise HTTPException(status_code=503, detail="Task manager not initialized")
+    entry = task_manager.get(task_id)
+    if not entry or not entry.image_bytes:
+        raise HTTPException(status_code=404, detail="Image not found")
+    media = "image/png" if entry.image_bytes[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg"
+    return Response(content=entry.image_bytes, media_type=media)
+
+
+# ------------------------------------------------------------------------------
+# FRONTEND (static files). Mounts must stay LAST so they never shadow API routes.
+# The frontend requests /app/audio/... and /app/viewer.html, so serve it at /app too.
+# ------------------------------------------------------------------------------
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
+app.mount("/app", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend-app")
 app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
+
+
+def run():
+    """Start the uvicorn server (same as run.py; used for python -m app.main)."""
+    uvicorn.run(
+        "app.main:app",
+        host=os.getenv("JARVIS_HOST", "127.0.0.1"),
+        port=8000,
+        reload=True,
+        log_level="info",
+    )
+
 
 if __name__ == "__main__":
     run()

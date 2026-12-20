@@ -4,6 +4,8 @@ langchain
 langchain-groq
 langchain-community
 langchain-core
+langchain-text-splitters
+langchain-huggingface
 sentence-transformers
 faiss-cpu
 python-dotenv
@@ -12,7 +14,9 @@ numpy
 torch
 transformers
 requests
+httpx
 rich
 tavily-python
 cohere
-langchain-huggingface
+groq
+edge-tts

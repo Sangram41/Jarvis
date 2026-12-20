@@ -406,7 +406,7 @@ const CAMERA_QUERY_PATTERNS = [
     /what\s+(can|do)\s+you\s+see/i,
     /can\s+you\s+see/i,
     /describe\s+(what\s+you\s+see|this|the\s+image)/i,
-    /what('s|s)\sss+in\sss+(this\sss+)?(picture|image)/i,
+    /what('s|s)\s+in\s+(this\s+)?(picture|image)/i,
     /what\s+do\s+i\s+look\s+like/i,
     /what\s+(am\s+i\s+)?holding/i,
     /show\s+me\s+what\s+you\s+see/i,

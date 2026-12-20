@@ -7,7 +7,7 @@ from app.services.groq_service import GroqService, escape_curly_braces
 from app.services.vector_store import VectorStoreService
 from app.utils.time_info import get_time_information
 from app.utils.retry import with_retry
-from config import JARVIS_SYSTEM_PROMPT
+from config import JARVIS_SYSTEM_PROMPT, REALTIME_CHAT_ADDENDUM
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.messages import HumanMessage, AIMessage
 
@@ -110,7 +110,7 @@ class RealtimeGroqService(GroqService):
 
             # Build system message: personality + time + Tavily results + retrieved context.
             time_info = get_time_information()
-            system_message = JARVIS_SYSTEM_PROMPT + f"\n\nCurrent time and date: {time_info}"
+            system_message = JARVIS_SYSTEM_PROMPT + REALTIME_CHAT_ADDENDUM + f"\n\nCurrent time and date: {time_info}"
 
             if search_results:
                 escaped_search_results = escape_curly_braces(search_results)
