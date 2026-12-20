@@ -170,13 +170,13 @@ class BrainService:
 
         if GROQ_API_KEYS:
             try:
-                from langchain_groq import ChatGroq
+                from app.services.groq_service import make_chat_groq
                 self._llms = [
-                    ChatGroq(
-                        groq_api_key=key,
+                    make_chat_groq(
+                        api_key=key,
                         model_name=INTENT_CLASSIFY_MODEL,
                         temperature=0.0,
-                        max_tokens=200,
+                        max_tokens=512,
                         request_timeout=15,
                     )
                     for key in GROQ_API_KEYS
@@ -200,6 +200,18 @@ class BrainService:
         msg = (user_message or "").strip()
         if not msg:
             return ("general", "empty", 0)
+
+        # Fast-path bypass for simple greetings so we don't burn an extra Brain API request (Groq Free RPD cap)
+        m_norm = re.sub(r"[^a-z\s']", "", msg.lower()).strip()
+        if m_norm in {
+            "hi", "hello", "hey", "yo", "sup", "hiya", "hola", "namaste",
+            "good morning", "good afternoon", "good evening", "good night",
+            "how are you", "how r u", "whats up", "what's up",
+            "thanks", "thank you", "thx", "bye", "goodbye", "ok", "okay",
+            "hi jarvis", "hello jarvis", "hey jarvis",
+        }:
+            logger.info("[BRAIN-PRIMARY] %s -> general (0 ms, rule-fast)", msg[:50])
+            return ("general", "rule-fast", 0)
 
         user_content = self._build_context(msg, chat_history)
         t0 = time.perf_counter()

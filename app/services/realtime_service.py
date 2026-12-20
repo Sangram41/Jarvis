@@ -149,9 +149,9 @@ class RealtimeGroqService(GroqService):
             yield {"_activity": {"event": "search_completed", "message": "No Tavily key or zero live results — answering from core"}}
 
         prompt, messages = self._build_realtime_prompt(question, search_text, chat_history)
-        candidates = self._get_candidate_llms(key_start_index, api_key_override)
+        candidates = self._get_candidate_specs(key_start_index, api_key_override)
         last_exc = None
-        for llm in candidates:
+        for model_name, llm in candidates:
             yielded_any = False
             try:
                 chain = prompt | llm
@@ -160,10 +160,12 @@ class RealtimeGroqService(GroqService):
                     if content:
                         yielded_any = True
                         yield content
-                return
+                if yielded_any:
+                    return
+                logger.warning("Realtime stream [%s] returned empty content — trying fallback.", model_name)
             except Exception as e:
                 last_exc = e
-                logger.warning("Realtime Groq stream failed: %s", str(e)[:120])
+                logger.warning("Realtime Groq stream failed [%s]: %s", model_name, str(e)[:140])
                 if yielded_any:
                     raise
         raise Exception(f"Error streaming realtime response: {last_exc}") from last_exc

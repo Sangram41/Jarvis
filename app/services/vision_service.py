@@ -78,11 +78,20 @@ class VisionService:
         ]
 
         try:
-            response = client.chat.completions.create(
-                model=GROQ_VISION_MODEL,
-                messages=messages,
-                max_tokens=600,
-            )
+            try:
+                response = client.chat.completions.create(
+                    model=GROQ_VISION_MODEL,
+                    messages=messages,
+                    max_tokens=600,
+                    reasoning_effort="none",
+                    reasoning_format="hidden",
+                )
+            except TypeError:
+                response = client.chat.completions.create(
+                    model=GROQ_VISION_MODEL,
+                    messages=messages,
+                    max_tokens=600,
+                )
             if response.choices:
                 text = (response.choices[0].message.content or "").strip()
                 if text:

@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Orbitron:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/style.css?v=2.1" />
+  <link rel="stylesheet" href="/style.css?v=2.3" />
 </head>
 <body>
   <div class="hud-grid-bg"></div>
@@ -25,15 +25,14 @@
       <div class="hud-brand">
         <div class="hud-reactor-dot"></div>
         <div>
-          <h1 class="hud-logo">J.A.R.V.I.S <span class="hud-ver">v2.0</span></h1>
+          <h1 class="hud-logo">J.A.R.V.I.S <span class="hud-ver">v2.3</span></h1>
           <div class="hud-sub">JUST A RATHER VERY INTELLIGENT SYSTEM</div>
         </div>
       </div>
 
-      <div class="hud-mode-switch" id="mode-switch" title="Routing Engine Mode">
-        <button class="mode-pill active" data-mode="jarvis" id="btn-jarvis">AUTO BRAIN</button>
-        <button class="mode-pill" data-mode="general" id="btn-general">GENERAL</button>
-        <button class="mode-pill" data-mode="realtime" id="btn-realtime">REALTIME</button>
+      <div class="hud-single-engine" title="Unified J.A.R.V.I.S automatically chooses Chat, Live Web Search, Vision, or Tasks">
+        <span class="engine-dot"></span>
+        <span>UNIFIED J.A.R.V.I.S CORE</span>
       </div>
 
       <div class="hud-telemetry">
@@ -117,7 +116,10 @@
                 <button class="cmd-btn" id="quick-cam-btn" title="Open Vision Lab (Camera / Screen)">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
                 </button>
-                <button class="cmd-btn" id="mic-btn" title="Voice Input (Web Speech + Whisper Auto-Fallback)">
+                <button class="cmd-btn wake-btn" id="wake-btn" title="Toggle Wake-Word Mode ('Hey Jarvis') — Hotkey: Alt+J">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49"/><path d="M7.76 16.24a6 6 0 0 1 0-8.49"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M4.93 19.07a10 10 0 0 1 0-14.14"/></svg>
+                </button>
+                <button class="cmd-btn" id="mic-btn" title="Voice Input (Web Speech + Whisper Auto-Fallback) — Hotkey: Alt+J">
                   <svg class="mic-off-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
                   <svg class="mic-on-ic" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
                 </button>
@@ -134,7 +136,9 @@
               </div>
             </div>
             <div class="command-meta">
-              <span id="mode-label">MODE: AUTO-BRAIN</span>
+              <span id="mode-label">CORE: UNIFIED AUTO-ROUTE</span>
+              <span id="wake-badge">WAKE: OFF</span>
+              <span id="voice-engine-badge">VOICE: AUTO</span>
               <span id="mic-engine-badge">MIC: AUTO</span>
               <span id="char-count"></span>
             </div>
@@ -237,9 +241,24 @@
             <div class="sys-grid">
               <!-- VOICE STUDIO -->
               <div class="hud-card">
-                <div class="hud-card-title"><span>VOICE STUDIO (NEURAL TTS)</span></div>
-                <label class="field-label" for="voice-select">J.A.R.V.I.S VOICE PROFILE</label>
+                <div class="hud-card-title"><span>VOICE STUDIO &amp; WAKE-WORD</span></div>
+                <label class="field-label" for="tts-engine-select">TTS ENGINE (CLOUD + BROWSER FALLBACK)</label>
+                <select id="tts-engine-select" class="hud-input">
+                  <option value="auto">Auto (Edge Neural → Browser Fallback)</option>
+                  <option value="browser">Browser Voice Only (Offline / Render-Safe)</option>
+                  <option value="edge">Edge Neural Only</option>
+                </select>
+
+                <label class="field-label" for="voice-select">EDGE NEURAL VOICE PROFILE</label>
                 <select id="voice-select" class="hud-input"></select>
+
+                <label class="field-label" for="browser-voice-select">BROWSER FALLBACK VOICE (ON-DEVICE)</label>
+                <select id="browser-voice-select" class="hud-input">
+                  <option value="">Auto (Best English / British Voice)</option>
+                </select>
+
+                <label class="field-label" for="wake-phrase-input">WAKE PHRASE(S) (COMMA-SEPARATED)</label>
+                <input type="text" id="wake-phrase-input" class="hud-input" value="hey jarvis, jarvis, ok jarvis" placeholder="hey jarvis, jarvis" autocomplete="off" />
 
                 <div class="slider-row">
                   <label class="field-label">SPEED: <span id="rate-val">+15%</span></label>
@@ -251,11 +270,14 @@
                 </div>
 
                 <div class="toggle-list">
+                  <label class="hud-toggle"><input type="checkbox" id="toggle-wake-word" /><span>Wake-Word Mode ("Hey Jarvis" — Chrome/Edge/Android)</span></label>
+                  <label class="hud-toggle"><input type="checkbox" id="toggle-wake-rearm" checked /><span>Auto-Rearm Wake After Reply</span></label>
                   <label class="hud-toggle"><input type="checkbox" id="toggle-thinking-sounds" checked /><span>Thinking Starter Audio</span></label>
                   <label class="hud-toggle"><input type="checkbox" id="toggle-voice-interrupt" checked /><span>Voice Interrupt (Barge-In)</span></label>
                   <label class="hud-toggle"><input type="checkbox" id="toggle-whisper-mic" /><span>Force Whisper Mic (Best for Brave/Mobile)</span></label>
                   <label class="hud-toggle"><input type="checkbox" id="toggle-local-only" checked /><span>Strict On-Device History (Zero Server Disk Write)</span></label>
                 </div>
+                <p class="card-help">Hotkey <strong>Alt+J</strong> triggers instant voice listening from any browser (including Brave, where Web Speech wake-word may be blocked).</p>
 
                 <button class="hud-btn accent full" id="test-voice-btn">TEST VOICE OUTPUT</button>
               </div>
@@ -327,7 +349,7 @@
 
   <div class="toast-stack" id="toast-container"></div>
 
-  <script src="/orb.js?v=2.1"></script>
-  <script src="/script.js?v=2.1"></script>
+  <script src="/orb.js?v=2.3"></script>
+  <script src="/script.js?v=2.3"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jarvis-hud-v2';
+const CACHE_NAME = 'jarvis-hud-v2.3';
 const SHELL_ASSETS = ['/', '/index.html', '/style.css', '/script.js', '/orb.js', '/viewer.html', '/manifest.json', '/icon.svg'];
 
 self.addEventListener('install', (event) => {

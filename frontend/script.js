@@ -19,11 +19,16 @@ const BYOK_KEY = 'jarvis_v2_byok';
 
 const DEFAULT_SETTINGS = {
   voice: 'en-GB-RyanNeural',
+  ttsEngine: 'auto',          // 'auto' | 'browser' | 'edge'
+  browserVoice: '',           // empty = auto-pick best English/British voice
   rate: 15,
   pitch: -2,
   thinkingSounds: true,
   voiceInterrupt: true,
   forceWhisperMic: false,
+  wakeWord: false,
+  wakePhrase: 'hey jarvis, jarvis, ok jarvis',
+  autoRearmWake: true,
   localOnly: true,
   ttsEnabled: true,
 };
@@ -47,6 +52,15 @@ let isListening = false;
 let whisperFallbackActive = false;
 let activeStream = null;
 let deferredInstallPrompt = null;
+
+// Wake-Word Engine State
+let wakeRecognition = null;
+let wakeState = 'off'; // 'off' | 'standby' | 'armed_command' | 'paused' | 'blocked'
+let wakeRestartTimer = null;
+let wakeCmdTimer = null;
+let wakeErrorCount = 0;
+let wakeLockRef = null;
+let audioCtxForChime = null;
 
 const $ = (id) => document.getElementById(id);
 
@@ -129,12 +143,69 @@ class PreStarterPlayer {
   }
 }
 
+function cleanTextForBrowserSpeech(text) {
+  return String(text || '')
+    .replace(/```[\s\S]*?```/g, ' Code block displayed on screen. ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/[*_#>~\[\]]+/g, '')
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function splitForBrowserSpeech(text) {
+  const clean = cleanTextForBrowserSpeech(text);
+  if (!clean) return [];
+  const raw = clean.match(/[^.!?\n]+[.!?\n]*/g) || [clean];
+  const chunks = [];
+  let acc = '';
+  for (const part of raw) {
+    const p = part.trim();
+    if (!p) continue;
+    if ((acc + ' ' + p).trim().length > 180 && acc) {
+      chunks.push(acc.trim());
+      acc = p;
+    } else {
+      acc = (acc + ' ' + p).trim();
+    }
+  }
+  if (acc.trim()) chunks.push(acc.trim());
+  return chunks;
+}
+
+function pickBestBrowserVoice(preferredName = '') {
+  if (!('speechSynthesis' in window)) return null;
+  const voices = window.speechSynthesis.getVoices() || [];
+  if (!voices.length) return null;
+  if (preferredName) {
+    const exact = voices.find((v) => v.name === preferredName);
+    if (exact) return exact;
+  }
+  const score = (v) => {
+    const n = (v.name || '').toLowerCase();
+    const l = (v.lang || '').toLowerCase();
+    let s = 0;
+    if (l.startsWith('en-gb')) s += 50;
+    else if (l.startsWith('en-au') || l.startsWith('en-in')) s += 32;
+    else if (l.startsWith('en')) s += 20;
+    else return -100;
+    if (/(ryan|daniel|arthur|oliver|thomas|george|google uk english male|brian|libby|natural|neural)/i.test(n)) s += 30;
+    if (/male/i.test(n)) s += 10;
+    if (/espeak|compact/i.test(n)) s -= 12;
+    if (v.localService) s += 4;
+    return s;
+  };
+  return [...voices].sort((a, b) => score(b) - score(a))[0] || null;
+}
+
 class TTSPlayer {
   constructor() {
-    this.queue = [];
+    this.queue = []; // entries: { type: 'mp3', data } | { type: 'speech', text }
     this.playing = false;
     this.stopped = false;
     this.enabled = true;
+    this.hadOutput = false;
+    this.onDone = null;
     this.audio = document.createElement('audio');
     this.audio.preload = 'auto';
   }
@@ -147,7 +218,20 @@ class TTSPlayer {
   enqueue(b64) {
     if (!this.enabled || this.stopped || !b64) return;
     if (preStarterPlayer) preStarterPlayer.stop();
-    this.queue.push(b64);
+    this.hadOutput = true;
+    updateVoiceBadge('EDGE');
+    this.queue.push({ type: 'mp3', data: b64 });
+    if (!this.playing) this._loop();
+  }
+  enqueueSpeech(text) {
+    if (!this.enabled || this.stopped || !text) return;
+    if (!('speechSynthesis' in window)) return;
+    const parts = splitForBrowserSpeech(text);
+    if (!parts.length) return;
+    if (preStarterPlayer) preStarterPlayer.stop();
+    this.hadOutput = true;
+    updateVoiceBadge('BROWSER');
+    parts.forEach((chunk) => this.queue.push({ type: 'speech', text: chunk }));
     if (!this.playing) this._loop();
   }
   stop() {
@@ -156,14 +240,28 @@ class TTSPlayer {
     this.audio.pause();
     this.audio.removeAttribute('src');
     this.audio.load();
+    if ('speechSynthesis' in window) {
+      try { window.speechSynthesis.cancel(); } catch (_) {}
+    }
     this.queue = [];
     this.playing = false;
     const orbEl = $('orb-container');
     if (orbEl) orbEl.classList.remove('speaking');
     if (orb) orb.setActive(false);
+    if (typeof this.onDone === 'function') this.onDone();
   }
   reset() {
-    this.stop();
+    this.stopped = true;
+    this.hadOutput = false;
+    if (preStarterPlayer) preStarterPlayer.stop();
+    this.audio.pause();
+    this.audio.removeAttribute('src');
+    this.audio.load();
+    if ('speechSynthesis' in window) {
+      try { window.speechSynthesis.cancel(); } catch (_) {}
+    }
+    this.queue = [];
+    this.playing = false;
     this.stopped = false;
   }
   async _loop() {
@@ -173,18 +271,78 @@ class TTSPlayer {
     if (orb) orb.setActive(true);
     while (this.queue.length > 0 && !this.stopped) {
       const seg = this.queue.shift();
-      await new Promise((resolve) => {
-        this.audio.src = 'data:audio/mp3;base64,' + seg;
-        this.audio.onended = resolve;
-        this.audio.onerror = resolve;
-        const p = this.audio.play();
-        if (p) p.catch(resolve);
-      });
+      if (seg.type === 'mp3') {
+        await new Promise((resolve) => {
+          this.audio.src = 'data:audio/mp3;base64,' + seg.data;
+          this.audio.onended = resolve;
+          this.audio.onerror = resolve;
+          const p = this.audio.play();
+          if (p) p.catch(resolve);
+        });
+      } else if (seg.type === 'speech') {
+        await this._speakBrowser(seg.text);
+      }
     }
     this.playing = false;
     if (orbEl) orbEl.classList.remove('speaking');
     if (orb) orb.setActive(false);
+    if (typeof this.onDone === 'function') this.onDone();
   }
+  _speakBrowser(text) {
+    return new Promise((resolve) => {
+      if (!('speechSynthesis' in window) || this.stopped) return resolve();
+      const utt = new SpeechSynthesisUtterance(text);
+      const chosen = pickBestBrowserVoice(settings.browserVoice);
+      if (chosen) utt.voice = chosen;
+      utt.rate = Math.max(0.7, Math.min(1.5, 1 + (Number(settings.rate) || 0) / 100));
+      utt.pitch = Math.max(0.6, Math.min(1.4, 1 + (Number(settings.pitch) || 0) / 25));
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(guard);
+        resolve();
+      };
+      const guard = setTimeout(done, Math.max(4000, text.length * 110));
+      utt.onend = done;
+      utt.onerror = done;
+      try {
+        window.speechSynthesis.speak(utt);
+      } catch (_) {
+        done();
+      }
+    });
+  }
+}
+
+function updateVoiceBadge(activeEngine) {
+  const el = $('voice-engine-badge');
+  if (!el) return;
+  const eng = activeEngine || (settings.ttsEngine || 'auto').toUpperCase();
+  el.textContent = `VOICE: ${eng}`;
+  el.classList.toggle('fallback', eng === 'BROWSER');
+}
+
+function playWakeChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!audioCtxForChime) audioCtxForChime = new AudioCtx();
+    if (audioCtxForChime.state === 'suspended') audioCtxForChime.resume().catch(() => {});
+    const now = audioCtxForChime.currentTime;
+    const osc = audioCtxForChime.createOscillator();
+    const gain = audioCtxForChime.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(540, now);
+    osc.frequency.exponentialRampToValueAtTime(980, now + 0.14);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.11, now + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+    osc.connect(gain);
+    gain.connect(audioCtxForChime.destination);
+    osc.start(now);
+    osc.stop(now + 0.25);
+  } catch (_) {}
 }
 
 /* ==================== HELPERS ==================== */
@@ -262,7 +420,12 @@ function loadLocalConfig() {
   if ($('toggle-local-only')) $('toggle-local-only').checked = settings.localOnly;
   if ($('byok-groq')) $('byok-groq').value = byok.groq;
   if ($('byok-tavily')) $('byok-tavily').value = byok.tavily;
+  if ($('tts-engine-select')) $('tts-engine-select').value = settings.ttsEngine || 'auto';
+  if ($('wake-phrase-input')) $('wake-phrase-input').value = settings.wakePhrase || 'hey jarvis, jarvis, ok jarvis';
+  if ($('toggle-wake-word')) $('toggle-wake-word').checked = Boolean(settings.wakeWord);
+  if ($('toggle-wake-rearm')) $('toggle-wake-rearm').checked = settings.autoRearmWake !== false;
   if ($('tts-btn')) $('tts-btn').classList.toggle('tts-active', settings.ttsEnabled);
+  updateVoiceBadge((settings.ttsEngine || 'auto').toUpperCase());
   updatePrivacyBadge();
 }
 
@@ -291,11 +454,9 @@ function switchPage(pageName) {
   if (pageName === 'vision') refreshSnapshotsUI();
 }
 
-function setMode(mode) {
-  currentMode = mode || 'jarvis';
-  document.querySelectorAll('.mode-pill').forEach((b) => b.classList.toggle('active', b.dataset.mode === currentMode));
-  const labels = { jarvis: 'MODE: AUTO-BRAIN', general: 'MODE: GENERAL CORE', realtime: 'MODE: REALTIME WEB' };
-  if ($('mode-label')) $('mode-label').textContent = labels[currentMode] || 'MODE: AUTO-BRAIN';
+function setMode() {
+  currentMode = 'jarvis';
+  if ($('mode-label')) $('mode-label').textContent = 'CORE: UNIFIED AUTO-ROUTE';
 }
 
 /* ==================== CHAT UI & LOCAL VAULT SYNC ==================== */
@@ -316,7 +477,7 @@ function appendMessageEl(role, rawText, metaLabel) {
   body.className = 'msg-body';
   const label = document.createElement('div');
   label.className = 'msg-label';
-  label.textContent = metaLabel || (role === 'assistant' ? `J.A.R.V.I.S // ${currentMode.toUpperCase()}` : 'OPERATOR');
+  label.textContent = metaLabel || (role === 'assistant' ? 'J.A.R.V.I.S' : 'OPERATOR');
   const content = document.createElement('div');
   content.className = 'msg-content';
   content.innerHTML = renderMarkdownSafe(rawText);
@@ -518,14 +679,9 @@ async function sendMessage(textOverride, opts = {}) {
     if ($('char-count')) $('char-count').textContent = '';
   }
 
-  const mode = opts.forceMode || currentMode;
-  const endpoint = opts.imgBase64
-    ? '/chat/jarvis/stream'
-    : mode === 'realtime'
-      ? '/chat/realtime/stream'
-      : mode === 'general'
-        ? '/chat/stream'
-        : '/chat/jarvis/stream';
+  const endpoint = opts.forceMode === 'realtime' && !opts.imgBase64
+    ? '/chat/realtime/stream'
+    : '/chat/jarvis/stream';
 
   const displayMsg = text;
   const payloadMsg = opts.imgBase64 ? `${text} ${CAM_BYPASS_TOKEN}` : text;
@@ -536,6 +692,7 @@ async function sendMessage(textOverride, opts = {}) {
     currentMessages.push({ role: 'user', content: displayMsg });
   }
 
+  pauseWakeForTurn();
   isStreaming = true;
   activeController = new AbortController();
   if ($('stop-btn')) $('stop-btn').style.display = '';
@@ -546,7 +703,7 @@ async function sendMessage(textOverride, opts = {}) {
     preStarterPlayer.play();
   }
 
-  const contentEl = opts.silentConsole ? null : appendMessageEl('assistant', '...', `J.A.R.V.I.S // ${mode.toUpperCase()}`);
+  const contentEl = opts.silentConsole ? null : appendMessageEl('assistant', '...', 'J.A.R.V.I.S');
   let fullText = '';
 
   try {
@@ -557,6 +714,7 @@ async function sendMessage(textOverride, opts = {}) {
         message: payloadMsg,
         session_id: currentSessionId,
         tts: Boolean(settings.ttsEnabled && !opts.disableTts),
+        tts_engine: settings.ttsEngine || 'auto',
         imgbase64: opts.imgBase64 || null,
         history: historyToSend,
         voice: settings.voice,
@@ -600,10 +758,24 @@ async function sendMessage(textOverride, opts = {}) {
           if (opts.onChunk) opts.onChunk(fullText);
         }
         if (data.audio && ttsPlayer && settings.ttsEnabled) ttsPlayer.enqueue(data.audio);
+        if (data.tts_fallback && data.text && ttsPlayer && settings.ttsEnabled && settings.ttsEngine !== 'edge') {
+          ttsPlayer.enqueueSpeech(data.text);
+        }
         if (data.error) throw new Error(data.error);
       }
     }
 
+    // Safety net: if edge-tts stayed completely silent on Render/offline, speak via browser speechSynthesis
+    if (
+      settings.ttsEnabled &&
+      !opts.disableTts &&
+      settings.ttsEngine !== 'edge' &&
+      ttsPlayer &&
+      !ttsPlayer.hadOutput &&
+      fullText.trim()
+    ) {
+      ttsPlayer.enqueueSpeech(fullText);
+    }
     if (!opts.silentConsole) {
       currentMessages.push({ role: 'assistant', content: fullText || '(No response)' });
       await persistCurrentSession();
@@ -622,6 +794,9 @@ async function sendMessage(textOverride, opts = {}) {
     if ($('stop-btn')) $('stop-btn').style.display = 'none';
     if ($('send-btn')) $('send-btn').style.display = '';
     if ($('orb-container')) $('orb-container').classList.remove('active');
+    if (settings.wakeWord && settings.autoRearmWake && !(ttsPlayer && ttsPlayer.playing)) {
+      scheduleWakeRestart(600);
+    }
   }
 }
 
@@ -680,6 +855,7 @@ function stopWhisperRecording() {
 }
 
 function toggleMic() {
+  pauseWakeForTurn();
   if (settings.voiceInterrupt && ttsPlayer && ttsPlayer.playing) {
     ttsPlayer.stop();
   }
@@ -738,6 +914,249 @@ function toggleMic() {
   } catch (_) {
     startWhisperRecording();
   }
+}
+
+
+/* ==================== WAKE-WORD ENGINE ("HEY JARVIS") ==================== */
+function getWakePhrases() {
+  const raw = (settings.wakePhrase || 'hey jarvis, jarvis, ok jarvis')
+    .split(',')
+    .map((p) => p.toLowerCase().replace(/[^\w\s]/g, ' ').replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+  const expanded = new Set(raw);
+  // Add gentle phonetic STT variants for "jarvis"
+  for (const p of raw) {
+    if (p.includes('jarvis')) {
+      expanded.add(p.replace('jarvis', 'jarves'));
+      expanded.add(p.replace('jarvis', 'javis'));
+    }
+  }
+  return [...expanded].sort((a, b) => b.length - a.length);
+}
+
+function parseWakePhrase(transcript) {
+  const norm = String(transcript || '')
+    .toLowerCase()
+    .replace(/[^\w\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!norm) return { matched: false, remainder: '' };
+  for (const phrase of getWakePhrases()) {
+    const re = new RegExp(`(?:^|\\s)${phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\s|$)`);
+    const m = re.exec(norm);
+    if (m) {
+      const after = norm.slice(m.index + m[0].length).trim();
+      return { matched: true, remainder: after };
+    }
+  }
+  return { matched: false, remainder: '' };
+}
+
+function updateWakeUI(state, label) {
+  wakeState = state;
+  const btn = $('wake-btn');
+  const badge = $('wake-badge');
+  const hud = $('speech-widget');
+  if (btn) {
+    btn.classList.toggle('armed', state === 'standby' || state === 'paused');
+    btn.classList.toggle('triggered', state === 'armed_command');
+    btn.classList.toggle('blocked', state === 'blocked');
+  }
+  if (badge) {
+    const map = {
+      off: 'WAKE: OFF',
+      standby: 'WAKE: ARMED',
+      armed_command: 'WAKE: CMD...',
+      paused: 'WAKE: PAUSED',
+      blocked: 'WAKE: ALT+J',
+    };
+    badge.textContent = label || map[state] || 'WAKE: OFF';
+    badge.className = state === 'standby' || state === 'paused' ? 'armed'
+      : state === 'armed_command' ? 'triggered'
+      : state === 'blocked' ? 'blocked' : '';
+  }
+  if (hud && state === 'armed_command') {
+    hud.classList.add('visible', 'wake-armed');
+    if ($('speech-label')) $('speech-label').textContent = 'AWAITING COMMAND';
+    if ($('speech-widget-text')) $('speech-widget-text').textContent = 'Yes? Go ahead...';
+  } else if (hud && state !== 'armed_command' && !isListening) {
+    hud.classList.remove('visible', 'wake-armed');
+  }
+}
+
+async function acquireWakeLock() {
+  if (!('wakeLock' in navigator) || wakeLockRef) return;
+  try { wakeLockRef = await navigator.wakeLock.request('screen'); } catch (_) {}
+}
+
+function releaseWakeLock() {
+  if (wakeLockRef) {
+    try { wakeLockRef.release(); } catch (_) {}
+    wakeLockRef = null;
+  }
+}
+
+function pauseWakeForTurn() {
+  clearTimeout(wakeRestartTimer);
+  clearTimeout(wakeCmdTimer);
+  if (wakeRecognition) {
+    try { wakeRecognition.onend = null; wakeRecognition.stop(); } catch (_) {}
+    wakeRecognition = null;
+  }
+  if (settings.wakeWord && wakeState !== 'blocked') {
+    updateWakeUI('paused');
+  }
+}
+
+function scheduleWakeRestart(delayMs = 450) {
+  clearTimeout(wakeRestartTimer);
+  if (!settings.wakeWord || wakeState === 'blocked') return;
+  wakeRestartTimer = setTimeout(() => {
+    if (!settings.wakeWord || isStreaming || isListening || (ttsPlayer && ttsPlayer.playing)) return;
+    startWakeListener();
+  }, delayMs);
+}
+
+function stopWakeWord(keepSetting = false) {
+  if (!keepSetting) {
+    settings.wakeWord = false;
+    saveSettings();
+    if ($('toggle-wake-word')) $('toggle-wake-word').checked = false;
+  }
+  clearTimeout(wakeRestartTimer);
+  clearTimeout(wakeCmdTimer);
+  if (wakeRecognition) {
+    try { wakeRecognition.onend = null; wakeRecognition.stop(); } catch (_) {}
+    wakeRecognition = null;
+  }
+  releaseWakeLock();
+  updateWakeUI('off');
+}
+
+function startWakeListener() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    updateWakeUI('blocked', 'WAKE: UNSUPPORTED');
+    showToast('Wake-word requires Chrome, Edge, or Android Chrome. Use Alt+J or the Mic button here!', 5000);
+    return;
+  }
+  if (wakeRecognition) {
+    try { wakeRecognition.onend = null; wakeRecognition.stop(); } catch (_) {}
+    wakeRecognition = null;
+  }
+  if (isStreaming || isListening || (ttsPlayer && ttsPlayer.playing)) {
+    updateWakeUI('paused');
+    return;
+  }
+
+  const sr = new SR();
+  sr.lang = 'en-US';
+  sr.continuous = true;
+  sr.interimResults = true;
+  sr.maxAlternatives = 1;
+  wakeRecognition = sr;
+
+  sr.onstart = () => {
+    wakeErrorCount = 0;
+    if (wakeState !== 'armed_command') updateWakeUI('standby');
+  };
+
+  sr.onresult = (e) => {
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const res = e.results[i];
+      const text = (res && res[0] ? res[0].transcript : '').trim();
+      const isFinal = Boolean(res && res.isFinal);
+      if (!text) continue;
+
+      if (wakeState === 'armed_command') {
+        if ($('speech-widget-text')) $('speech-widget-text').textContent = text;
+        if (isFinal) {
+          clearTimeout(wakeCmdTimer);
+          const cmd = text.trim();
+          pauseWakeForTurn();
+          if (cmd) sendMessage(cmd);
+        }
+        continue;
+      }
+
+      const hit = parseWakePhrase(text);
+      if (hit.matched) {
+        if (hit.remainder && isFinal) {
+          playWakeChime();
+          pauseWakeForTurn();
+          sendMessage(hit.remainder);
+          return;
+        }
+        if (wakeState !== 'armed_command') {
+          playWakeChime();
+          if (settings.voiceInterrupt && ttsPlayer && ttsPlayer.playing) ttsPlayer.stop();
+          updateWakeUI('armed_command');
+          clearTimeout(wakeCmdTimer);
+          wakeCmdTimer = setTimeout(() => {
+            if (wakeState === 'armed_command') {
+              updateWakeUI('standby');
+            }
+          }, 7000);
+        }
+        if (hit.remainder && !isFinal) {
+          if ($('speech-widget-text')) $('speech-widget-text').textContent = hit.remainder;
+        }
+      }
+    }
+  };
+
+  sr.onerror = (e) => {
+    const err = String(e.error || '');
+    if (err === 'network' || err === 'service-not-allowed') {
+      wakeErrorCount++;
+      updateWakeUI('blocked', 'WAKE: ALT+J');
+      showToast('This browser blocks background Web Speech (common on Brave). Press Alt+J anytime for instant Whisper voice!', 6000);
+      if (wakeRecognition) {
+        try { wakeRecognition.onend = null; } catch (_) {}
+        wakeRecognition = null;
+      }
+      return;
+    }
+    if (err === 'not-allowed' || err === 'audio-capture') {
+      stopWakeWord(false);
+      showToast('Microphone access denied for Wake-Word mode.');
+      return;
+    }
+    if (err !== 'no-speech' && err !== 'aborted') {
+      wakeErrorCount++;
+    }
+  };
+
+  sr.onend = () => {
+    wakeRecognition = null;
+    if (!settings.wakeWord || wakeState === 'blocked' || isStreaming || isListening || (ttsPlayer && ttsPlayer.playing)) return;
+    const backoff = Math.min(5000, 350 + wakeErrorCount * 600);
+    scheduleWakeRestart(backoff);
+  };
+
+  try {
+    sr.start();
+    acquireWakeLock();
+  } catch (_) {
+    scheduleWakeRestart(900);
+  }
+}
+
+function toggleWakeWord(explicitOn) {
+  const next = typeof explicitOn === 'boolean' ? explicitOn : !settings.wakeWord;
+  if (!next) {
+    stopWakeWord(false);
+    showToast('Wake-Word mode turned OFF.');
+    return;
+  }
+  settings.wakeWord = true;
+  saveSettings();
+  if ($('toggle-wake-word')) $('toggle-wake-word').checked = true;
+  wakeErrorCount = 0;
+  playWakeChime();
+  updateWakeUI('standby');
+  showToast('Wake-Word armed! Say "Hey Jarvis" (or press Alt+J anytime).');
+  startWakeListener();
 }
 
 /* ==================== VISION LAB (WEBCAM + SCREEN CAPTURE) ==================== */
@@ -842,6 +1261,18 @@ async function checkHealth() {
   }
 }
 
+
+function populateBrowserVoices() {
+  const sel = $('browser-voice-select');
+  if (!sel || !('speechSynthesis' in window)) return;
+  const voices = window.speechSynthesis.getVoices() || [];
+  const english = voices.filter((v) => /^en/i.test(v.lang || ''));
+  const list = english.length ? english : voices;
+  sel.innerHTML = '<option value="">Auto (Best English / British Voice)</option>' +
+    list.map((v) => `<option value="${escapeHtml(v.name)}">${escapeHtml(v.name)} (${escapeHtml(v.lang)})</option>`).join('');
+  sel.value = settings.browserVoice || '';
+}
+
 async function loadVoices() {
   const sel = $('voice-select');
   if (!sel) return;
@@ -878,7 +1309,16 @@ async function init() {
 
   ttsPlayer = new TTSPlayer();
   ttsPlayer.enabled = settings.ttsEnabled;
+  ttsPlayer.onDone = () => {
+    if (settings.wakeWord && settings.autoRearmWake && !isStreaming && !isListening) {
+      scheduleWakeRestart(450);
+    }
+  };
   preStarterPlayer = new PreStarterPlayer();
+  if ('speechSynthesis' in window) {
+    populateBrowserVoices();
+    window.speechSynthesis.onvoiceschanged = populateBrowserVoices;
+  }
 
   // Greeting
   const h = new Date().getHours();
@@ -895,14 +1335,23 @@ async function init() {
   document.querySelectorAll('.nav-tab[data-page]').forEach((btn) => {
     btn.addEventListener('click', () => switchPage(btn.dataset.page));
   });
-  document.querySelectorAll('.mode-pill').forEach((btn) => {
-    btn.addEventListener('click', () => setMode(btn.dataset.mode));
-  });
+  // Unified single-mode console — J.A.R.V.I.S routes automatically
 
   // Console controls
   $('send-btn').addEventListener('click', () => sendMessage());
   $('stop-btn').addEventListener('click', stopActiveStream);
   $('mic-btn').addEventListener('click', toggleMic);
+  $('wake-btn').addEventListener('click', () => toggleWakeWord());
+  // Global instant wake hotkey: Alt+J (works in Brave, Chrome, Edge without conflicting with OS Ctrl+Space)
+  document.addEventListener('keydown', (e) => {
+    if (e.altKey && (e.key === 'j' || e.key === 'J')) {
+      e.preventDefault();
+      playWakeChime();
+      switchPage('console');
+      if (ttsPlayer && ttsPlayer.playing) ttsPlayer.stop();
+      toggleMic();
+    }
+  });
   $('quick-cam-btn').addEventListener('click', () => switchPage('vision'));
   $('new-chat-btn').addEventListener('click', startNewChat);
   $('telemetry-toggle').addEventListener('click', () => $('activity-panel').classList.toggle('open'));
@@ -966,8 +1415,17 @@ async function init() {
   $('radar-scan-btn').addEventListener('click', runRadar);
   $('radar-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') runRadar(); });
 
-  // Voice Studio controls
+  // Voice Studio & Wake-Word controls
+  $('tts-engine-select').addEventListener('change', (e) => {
+    settings.ttsEngine = e.target.value;
+    updateVoiceBadge(settings.ttsEngine.toUpperCase());
+    saveSettings();
+  });
   $('voice-select').addEventListener('change', (e) => { settings.voice = e.target.value; saveSettings(); });
+  $('browser-voice-select').addEventListener('change', (e) => { settings.browserVoice = e.target.value; saveSettings(); });
+  $('wake-phrase-input').addEventListener('change', (e) => { settings.wakePhrase = e.target.value.trim() || 'hey jarvis'; saveSettings(); });
+  $('toggle-wake-word').addEventListener('change', (e) => { toggleWakeWord(e.target.checked); });
+  $('toggle-wake-rearm').addEventListener('change', (e) => { settings.autoRearmWake = e.target.checked; saveSettings(); });
   $('rate-slider').addEventListener('input', (e) => { settings.rate = Number(e.target.value); $('rate-val').textContent = formatRate(settings.rate); saveSettings(); });
   $('pitch-slider').addEventListener('input', (e) => { settings.pitch = Number(e.target.value); $('pitch-val').textContent = formatPitch(settings.pitch); saveSettings(); });
   $('toggle-thinking-sounds').addEventListener('change', (e) => { settings.thinkingSounds = e.target.checked; saveSettings(); });
@@ -977,16 +1435,41 @@ async function init() {
 
   $('test-voice-btn').addEventListener('click', async () => {
     ttsPlayer.reset(); ttsPlayer.unlock();
+    const sample = 'All systems online. J.A.R.V.I.S voice synthesis and wake-word module ready.';
+    if (settings.ttsEngine === 'browser') {
+      ttsPlayer.enqueueSpeech(sample);
+      showToast('Playing via on-device Browser Voice.');
+      return;
+    }
     try {
       const r = await fetch(`${API}/tts/test`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ voice: settings.voice, rate: formatRate(settings.rate), pitch: formatPitch(settings.pitch) }),
+        body: JSON.stringify({
+          text: sample,
+          voice: settings.voice,
+          rate: formatRate(settings.rate),
+          pitch: formatPitch(settings.pitch),
+          tts_engine: settings.ttsEngine || 'auto',
+        }),
       });
       const d = await r.json();
-      if (d.audio) ttsPlayer.enqueue(d.audio);
-      else showToast('Voice test failed.');
-    } catch (err) { showToast('Voice test error: ' + err.message); }
+      if (d.audio) {
+        ttsPlayer.enqueue(d.audio);
+      } else if (d.fallback && settings.ttsEngine !== 'edge') {
+        ttsPlayer.enqueueSpeech(d.text || sample);
+        showToast('Edge neural unavailable — switched to Browser Voice fallback!');
+      } else {
+        showToast('Voice test failed.');
+      }
+    } catch (err) {
+      if (settings.ttsEngine !== 'edge') {
+        ttsPlayer.enqueueSpeech(sample);
+        showToast('Server unreachable — speaking via Browser Voice fallback.');
+      } else {
+        showToast('Voice test error: ' + err.message);
+      }
+    }
   });
 
   // BYOK controls
@@ -1073,6 +1556,9 @@ async function init() {
   }
 
   setMode('jarvis');
+  if (settings.wakeWord) {
+    updateWakeUI('paused', 'WAKE: TAP TO ARM');
+  }
   await Promise.all([checkHealth(), loadVoices(), preloadStarterAudio()]);
 }
 

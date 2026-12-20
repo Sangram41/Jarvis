@@ -11,6 +11,7 @@ class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=32_000)
     session_id: Optional[str] = None
     tts: bool = False
+    tts_engine: str = "auto"  # "auto" | "edge" | "browser"
     imgbase64: Optional[str] = None
     history: Optional[List[ChatMessage]] = None
     voice: Optional[str] = None
@@ -34,3 +35,4 @@ class TTSTestRequest(BaseModel):
     voice: Optional[str] = None
     rate: Optional[str] = None
     pitch: Optional[str] = None
+    tts_engine: str = "auto"

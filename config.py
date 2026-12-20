@@ -19,6 +19,32 @@ for _d in (LEARNING_DATA_DIR, CHATS_DATA_DIR, VECTOR_STORE_DIR, CAMERA_CAPTURES_
     except OSError:
         pass
 
+# Groq shut down Llama 3.1/3.3/4-Scout and Qwen 3.6 on Free/Developer tiers in mid-2026.
+# If an old model ID is still sitting in .env or Render env vars, auto-remap it so nothing crashes.
+DEPRECATED_MODEL_MAP = {
+    "llama-3.3-70b-versatile": "openai/gpt-oss-120b",
+    "llama-3.1-70b-versatile": "openai/gpt-oss-120b",
+    "llama-3.1-8b-instant": "openai/gpt-oss-20b",
+    "llama3-70b-8192": "openai/gpt-oss-120b",
+    "llama3-8b-8192": "openai/gpt-oss-20b",
+    "qwen/qwen3.6-27b": "qwen/qwen3.8-27b",
+    "qwen/qwen3-32b": "openai/gpt-oss-120b",
+    "meta-llama/llama-4-scout-17b-16e-instruct": "qwen/qwen3.8-27b",
+    "meta-llama/llama-4-maverick-17b-128e-instruct": "qwen/qwen3.8-27b",
+}
+
+
+def _resolve_model(env_var: str, default: str) -> str:
+    raw = os.getenv(env_var, "").strip() or default
+    if raw in DEPRECATED_MODEL_MAP:
+        replacement = DEPRECATED_MODEL_MAP[raw]
+        logger.warning(
+            "[CONFIG] %s='%s' is deprecated on Groq Free/Developer tier — auto-remapping to '%s'.",
+            env_var, raw, replacement,
+        )
+        return replacement
+    return raw
+
 
 def _load_groq_api_keys() -> list:
     keys = []
@@ -37,13 +63,20 @@ def _load_groq_api_keys() -> list:
 
 GROQ_API_KEYS = _load_groq_api_keys()
 GROQ_API_KEY = GROQ_API_KEYS[0] if GROQ_API_KEYS else ""
-GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+
+# Active Groq Production/Multimodal Models (verified Dec 2026)
+GROQ_MODEL = _resolve_model("GROQ_MODEL", "openai/gpt-oss-120b")
+GROQ_FALLBACK_MODELS = [
+    m for i, m in enumerate([GROQ_MODEL, "openai/gpt-oss-20b", "qwen/qwen3.8-27b"])
+    if m not in [GROQ_MODEL, "openai/gpt-oss-20b", "qwen/qwen3.8-27b"][:i]
+]
+GROQ_BRAIN_MODEL = _resolve_model("GROQ_BRAIN_MODEL", "openai/gpt-oss-20b")
+INTENT_CLASSIFY_MODEL = _resolve_model("INTENT_CLASSIFY_MODEL", "openai/gpt-oss-20b")
+GROQ_VISION_MODEL = _resolve_model("GROQ_VISION_MODEL", "qwen/qwen3.8-27b")
+GROQ_STT_MODEL = os.getenv("GROQ_STT_MODEL", "whisper-large-v3-turbo").strip()
+
 TAVILY_API_KEY = os.getenv("TAVILY_API_KEY", "")
-GROQ_BRAIN_MODEL = os.getenv("GROQ_BRAIN_MODEL", "llama-3.1-8b-instant")
-INTENT_CLASSIFY_MODEL = os.getenv("INTENT_CLASSIFY_MODEL", "llama-3.1-8b-instant")
 TASK_EXECUTION_TIMEOUT = int(os.getenv("TASK_EXECUTION_TIMEOUT", "30"))
-GROQ_VISION_MODEL = os.getenv("GROQ_VISION_MODEL", "meta-llama/llama-4-scout-17b-16e-instruct")
-GROQ_STT_MODEL = os.getenv("GROQ_STT_MODEL", "whisper-large-v3-turbo")
 VISION_MAX_IMAGE_BYTES = int(os.getenv("VISION_MAX_IMAGE_BYTES", "5000000"))
 
 TTS_VOICE = os.getenv("TTS_VOICE", "en-GB-RyanNeural").strip()
@@ -85,11 +118,11 @@ else:
     JARVIS_SYSTEM_PROMPT = _JARVIS_SYSTEM_PROMPT_BASE_FMT
 
 GENERAL_CHAT_ADDENDUM = """
-You are in GENERAL mode (offline knowledge + local context). Answer directly and concisely without telling the user to search elsewhere.
+Answer directly and concisely from your knowledge and local context without telling the user to search elsewhere.
 """
 
 REALTIME_CHAT_ADDENDUM = """
-You are in REALTIME mode. Live web search results are provided above.
+Live web search results are provided above.
 CRITICAL: Use the live search results as your primary source. Extract exact names, numbers, dates, scores, and facts. Answer naturally without saying "according to the search results."
 """
 

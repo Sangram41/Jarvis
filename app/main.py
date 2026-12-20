@@ -25,7 +25,7 @@ from app.services.task_executor import TaskExecutor
 from app.services.task_manager import TaskManager
 from app.services.vector_store import VectorStoreService
 from app.services.vision_service import VisionService
-from config import GROQ_API_KEYS, GROQ_STT_MODEL, TTS_PITCH, TTS_RATE, TTS_VOICE
+from config import GROQ_API_KEYS, GROQ_MODEL, GROQ_VISION_MODEL, INTENT_CLASSIFY_MODEL, GROQ_STT_MODEL, TTS_PITCH, TTS_RATE, TTS_VOICE
 
 logging.basicConfig(
     level=logging.INFO,
@@ -161,7 +161,10 @@ async def api_info():
 async def health():
     return {
         "status": "healthy",
-        "version": "2.0",
+        "version": "2.3",
+        "chat_model": GROQ_MODEL,
+        "brain_model": INTENT_CLASSIFY_MODEL,
+        "vision_model": GROQ_VISION_MODEL,
         "server_has_groq_key": bool(GROQ_API_KEYS),
         "server_has_tavily_key": bool(realtime_service and realtime_service.tavily_client),
         "brain": brain_service is not None,
@@ -177,15 +180,17 @@ async def list_voices():
 
 @app.post("/tts/test")
 async def tts_test(request: TTSTestRequest):
+    clean = _clean_for_speech(request.text)
+    if (request.tts_engine or "auto").lower() == "browser":
+        return {"audio": "", "fallback": True, "text": clean, "engine": "browser"}
     try:
         audio_b64 = await _tts_base64(request.text, request.voice, request.rate, request.pitch)
         if not audio_b64:
-            raise HTTPException(status_code=500, detail="TTS produced empty audio")
-        return {"audio": audio_b64}
-    except HTTPException:
-        raise
+            return {"audio": "", "fallback": True, "text": clean, "reason": "Empty audio from edge-tts"}
+        return {"audio": audio_b64, "fallback": False, "engine": "edge"}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"TTS error: {e}")
+        logger.warning("[TTS-TEST] edge-tts unavailable, signaling browser fallback: %s", e)
+        return {"audio": "", "fallback": True, "text": clean, "reason": str(e)}
 
 
 @app.post("/stt")
@@ -299,12 +304,22 @@ async def _run_sse_stream(
         tts_buffer = ""
         tts_tasks = []
 
+        tts_engine = (request.tts_engine or "auto").lower()
+
         async def _flush_tts(sentence: str):
+            clean = _clean_for_speech(sentence)
+            if not clean:
+                return ("skip", "")
+            if tts_engine == "browser":
+                return ("fallback", clean)
             try:
-                return await _tts_base64(sentence, request.voice, request.rate, request.pitch)
+                b64 = await _tts_base64(sentence, request.voice, request.rate, request.pitch)
+                if b64:
+                    return ("audio", b64)
+                return ("fallback", clean)
             except Exception as tts_err:
-                logger.warning("TTS sentence error: %s", tts_err)
-                return ""
+                logger.warning("TTS sentence error (using browser fallback): %s", tts_err)
+                return ("fallback", clean)
 
         try:
             while True:
@@ -333,19 +348,23 @@ async def _run_sse_stream(
                         if sentence:
                             tts_tasks.append(asyncio.create_task(_flush_tts(sentence)))
 
-                # Emit any completed audio segments immediately while still streaming text!
+                # Emit completed audio or browser-speech fallback immediately while still streaming text!
                 while tts_tasks and tts_tasks[0].done():
-                    b64 = await tts_tasks.pop(0)
-                    if b64:
-                        yield f"data: {json.dumps({'audio': b64})}\n\n"
+                    tts_kind, tts_data = await tts_tasks.pop(0)
+                    if tts_kind == "audio" and tts_data:
+                        yield f"data: {json.dumps({'audio': tts_data})}\n\n"
+                    elif tts_kind == "fallback" and tts_data and tts_engine != "edge":
+                        yield f"data: {json.dumps({'tts_fallback': True, 'text': tts_data})}\n\n"
 
             if request.tts and tts_buffer.strip():
                 tts_tasks.append(asyncio.create_task(_flush_tts(tts_buffer.strip())))
 
             for t in tts_tasks:
-                b64 = await t
-                if b64:
-                    yield f"data: {json.dumps({'audio': b64})}\n\n"
+                tts_kind, tts_data = await t
+                if tts_kind == "audio" and tts_data:
+                    yield f"data: {json.dumps({'audio': tts_data})}\n\n"
+                elif tts_kind == "fallback" and tts_data and tts_engine != "edge":
+                    yield f"data: {json.dumps({'tts_fallback': True, 'text': tts_data})}\n\n"
 
             yield f"data: {json.dumps({'done': True})}\n\n"
         finally:
