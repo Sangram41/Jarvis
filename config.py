@@ -60,10 +60,10 @@ def _load_groq_api_keys() -> list:
 GROQ_API_KEYS = _load_groq_api_keys()
 GROQ_API_KEY = GROQ_API_KEYS[0] if GROQ_API_KEYS else ""
 
-GROQ_MODEL = _resolve_model("GROQ_MODEL", "openai/gpt-oss-120b")
+GROQ_MODEL = _resolve_model("GROQ_MODEL", "openai/gpt-oss-20b")
 GROQ_FALLBACK_MODELS = [
-    m for i, m in enumerate([GROQ_MODEL, "openai/gpt-oss-20b", "qwen/qwen3.8-27b"])
-    if m not in [GROQ_MODEL, "openai/gpt-oss-20b", "qwen/qwen3.8-27b"][:i]
+    m for i, m in enumerate([GROQ_MODEL, "openai/gpt-oss-120b", "qwen/qwen3.8-27b"])
+    if m not in [GROQ_MODEL, "openai/gpt-oss-120b", "qwen/qwen3.8-27b"][:i]
 ]
 GROQ_BRAIN_MODEL = _resolve_model("GROQ_BRAIN_MODEL", "openai/gpt-oss-20b")
 INTENT_CLASSIFY_MODEL = _resolve_model("INTENT_CLASSIFY_MODEL", "openai/gpt-oss-20b")
@@ -74,9 +74,9 @@ TAVILY_API_KEY = os.getenv("TAVILY_API_KEY", "")
 TASK_EXECUTION_TIMEOUT = int(os.getenv("TASK_EXECUTION_TIMEOUT", "30"))
 VISION_MAX_IMAGE_BYTES = int(os.getenv("VISION_MAX_IMAGE_BYTES", "5000000"))
 
-TTS_VOICE = os.getenv("TTS_VOICE", "en-GB-RyanNeural").strip()
-TTS_RATE = os.getenv("TTS_RATE", "+5%").strip()
-TTS_PITCH = os.getenv("TTS_PITCH", "-2Hz").strip()
+TTS_VOICE = os.getenv("TTS_VOICE", "en-GB-ThomasNeural").strip()
+TTS_RATE = os.getenv("TTS_RATE", "+2%").strip()
+TTS_PITCH = os.getenv("TTS_PITCH", "-6Hz").strip()
 AUTH_SECRET = os.getenv("JARVIS_AUTH_SECRET", "jarvis-local-stark-secret-change-me").strip()
 
 CLOUD_LIGHTWEIGHT = os.getenv("CLOUD_LIGHTWEIGHT", "false").strip().lower() in ("1", "true", "yes")

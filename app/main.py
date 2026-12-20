@@ -71,20 +71,14 @@ RATE_LIMIT_MESSAGE = (
 )
 
 CURATED_VOICES = [
-    {"id": "en-GB-RyanNeural", "label": "J.A.R.V.I.S Classic (Ryan — British Male)", "default_rate": "+5%", "default_pitch": "-2Hz"},
-    {"id": "en-GB-OllieMultilingualNeural", "label": "J.A.R.V.I.S Human (Ollie — Natural British)", "default_rate": "+4%", "default_pitch": "-2Hz"},
-    {"id": "en-GB-ThomasNeural", "label": "J.A.R.V.I.S Calm (Thomas — Deep British)", "default_rate": "+4%", "default_pitch": "-4Hz"},
-    {"id": "en-GB-AlfieNeural", "label": "Stark Lab (Alfie — Warm British)", "default_rate": "+5%", "default_pitch": "-2Hz"},
-    {"id": "en-GB-ElliotNeural", "label": "Tactical Core (Elliot — Crisp British)", "default_rate": "+5%", "default_pitch": "-2Hz"},
-    {"id": "en-GB-NoahNeural", "label": "Companion (Noah — Relaxed British)", "default_rate": "+4%", "default_pitch": "-1Hz"},
-    {"id": "en-US-AndrewMultilingualNeural", "label": "Human Friend (Andrew — Warm Natural US)", "default_rate": "+5%", "default_pitch": "-2Hz"},
-    {"id": "en-US-BrianMultilingualNeural", "label": "Smooth Companion (Brian — Natural US)", "default_rate": "+5%", "default_pitch": "-2Hz"},
-    {"id": "en-US-ChristopherNeural", "label": "Command Voice (Christopher — Deep US)", "default_rate": "+5%", "default_pitch": "-3Hz"},
-    {"id": "en-AU-WilliamNeural", "label": "Australian Core (William — Smooth Male)", "default_rate": "+6%", "default_pitch": "-2Hz"},
-    {"id": "en-IN-PrabhatNeural", "label": "India Command (Prabhat — Indian Male)", "default_rate": "+6%", "default_pitch": "-2Hz"},
-    {"id": "en-GB-SoniaNeural", "label": "F.R.I.D.A.Y (Sonia — British Female)", "default_rate": "+5%", "default_pitch": "+0Hz"},
-    {"id": "en-GB-LibbyNeural", "label": "F.R.I.D.A.Y Soft (Libby — Warm British Female)", "default_rate": "+5%", "default_pitch": "+0Hz"},
-    {"id": "en-US-AvaMultilingualNeural", "label": "Human Companion (Ava — Natural Female)", "default_rate": "+4%", "default_pitch": "+0Hz"},
+    {"id": "en-GB-ThomasNeural", "label": "J.A.R.V.I.S Deep British (Thomas)", "default_rate": "+2%", "default_pitch": "-6Hz"},
+    {"id": "en-GB-RyanNeural", "label": "Stark Classic Deep (Ryan)", "default_rate": "+3%", "default_pitch": "-7Hz"},
+    {"id": "en-US-ChristopherNeural", "label": "Deep Command Core (Christopher)", "default_rate": "+2%", "default_pitch": "-6Hz"},
+    {"id": "en-US-RogerNeural", "label": "Deep Distinguished (Roger)", "default_rate": "+2%", "default_pitch": "-5Hz"},
+    {"id": "en-US-GuyNeural", "label": "Deep Warm Companion (Guy)", "default_rate": "+2%", "default_pitch": "-7Hz"},
+    {"id": "en-US-SteffanNeural", "label": "Deep Smooth (Steffan)", "default_rate": "+2%", "default_pitch": "-6Hz"},
+    {"id": "en-AU-WilliamNeural", "label": "Deep Oceanic (William)", "default_rate": "+3%", "default_pitch": "-7Hz"},
+    {"id": "en-IN-PrabhatNeural", "label": "Deep India Command (Prabhat)", "default_rate": "+2%", "default_pitch": "-6Hz"},
 ]
 
 vector_store_service: Optional[VectorStoreService] = None
@@ -134,12 +128,23 @@ async def _tts_base64(
     v = (voice or TTS_VOICE).strip()
     r = (rate or TTS_RATE).strip()
     p = (pitch or TTS_PITCH).strip()
-    audio_bytes = bytearray()
-    communicate = edge_tts.Communicate(clean, v, rate=r, pitch=p)
-    async for chunk in communicate.stream():
-        if chunk["type"] == "audio" and chunk["data"]:
-            audio_bytes.extend(chunk["data"])
-    return base64.b64encode(audio_bytes).decode("ascii") if audio_bytes else ""
+    last_err = None
+    for attempt in range(2):
+        try:
+            audio_bytes = bytearray()
+            communicate = edge_tts.Communicate(clean, v, rate=r, pitch=p)
+            async for chunk in communicate.stream():
+                if chunk["type"] == "audio" and chunk["data"]:
+                    audio_bytes.extend(chunk["data"])
+            if audio_bytes:
+                return base64.b64encode(audio_bytes).decode("ascii")
+        except Exception as exc:
+            last_err = exc
+            if attempt == 0:
+                await asyncio.sleep(0.25)
+    if last_err:
+        raise last_err
+    return ""
 
 
 def _pop_complete_sentence(buffer: str) -> tuple[Optional[str], str]:
@@ -183,7 +188,7 @@ async def lifespan(app: FastAPI):
         task_manager.shutdown()
 
 
-app = FastAPI(title="J.A.R.V.I.S Stark HUD API", version="4.0.0", lifespan=lifespan)
+app = FastAPI(title="J.A.R.V.I.S Stark HUD API", version="5.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -205,7 +210,7 @@ async def security_middleware(request: Request, call_next):
 async def health():
     return {
         "status": "healthy",
-        "version": "4.0",
+        "version": "5.0",
         "chat_model": GROQ_MODEL,
         "brain_model": INTENT_CLASSIFY_MODEL,
         "vision_model": GROQ_VISION_MODEL,
@@ -629,8 +634,10 @@ async def _run_sse_stream(
                     yield f"data: {json.dumps({'chunk': payload})}\n\n"
                     if request.tts:
                         tts_buffer += payload
-                        sentence, tts_buffer = _pop_complete_sentence(tts_buffer)
-                        if sentence:
+                        while True:
+                            sentence, tts_buffer = _pop_complete_sentence(tts_buffer)
+                            if not sentence:
+                                break
                             tts_tasks.append(asyncio.create_task(_flush_tts(sentence)))
 
                 while tts_tasks and tts_tasks[0].done():

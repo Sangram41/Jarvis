@@ -201,16 +201,24 @@ class BrainService:
         if not msg:
             return ("general", "empty", 0)
 
-        # Fast-path bypass for simple greetings so we don't burn an extra Brain API request (Groq Free RPD cap)
-        m_norm = re.sub(r"[^a-z\s']", "", msg.lower()).strip()
-        if m_norm in {
-            "hi", "hello", "hey", "yo", "sup", "hiya", "hola", "namaste",
-            "good morning", "good afternoon", "good evening", "good night",
-            "how are you", "how r u", "whats up", "what's up",
-            "thanks", "thank you", "thx", "bye", "goodbye", "ok", "okay",
-            "hi jarvis", "hello jarvis", "hey jarvis",
-        }:
-            logger.info("[BRAIN-PRIMARY] %s -> general (0 ms, rule-fast)", msg[:50])
+        # Ultra-fast 0ms local router so voice replies start in ~1s instead of waiting on 2 LLM calls
+        m_low = msg.lower().strip()
+        # Strip injected memory header when classifying user intent
+        if "user says:" in m_low:
+            m_low = m_low.split("user says:")[-1].strip()
+        m_clean = re.sub(r"^(?:hey\s+|ok\s+|hi\s+)?jarvis[,\s]*", "", m_low).strip()
+
+        # Never treat schedule/mail/call/debate/chat as a web-open task
+        if any(w in m_clean for w in ("schedule", "remind", "reminder", "mail", "email", "inbox", "debate", "argue", "fun fact")):
+            return ("general", "rule-fast", 0)
+        if any(w in m_clean for w in ("what do you see", "what am i holding", "look at this", "scan this", "read this")):
+            return ("camera", "rule-fast", 0)
+        if any(m_clean.startswith(p) for p in ("open ", "launch ", "play ", "generate image", "draw ", "search youtube", "search google")):
+            return ("task", "rule-fast", 0)
+        if any(w in m_clean for w in ("latest news", "today's news", "weather", "stock price", "live score", "current price", "who won", "news today")):
+            return ("realtime", "rule-fast", 0)
+        # Default conversational & knowledge queries straight to general (0ms) for snappy voice speed
+        if len(m_clean) < 260:
             return ("general", "rule-fast", 0)
 
         user_content = self._build_context(msg, chat_history)
@@ -324,7 +332,7 @@ class BrainService:
                 payload = {"message": user_message, "raw": user_message}
 
                 if task_type == "open":
-                    url = self._resolve_open_query(clean_query) if clean_query else "https://www.google.com"
+                    url = self._resolve_open_query(clean_query) if clean_query else ""
                     payload["url"] = url
                 elif task_type == "play":
                     payload["query"] = clean_query or user_message
@@ -558,7 +566,7 @@ Classify. Output EXACTLY ONE category name."""
     def _parse_task_decisions(self, raw_response: str) -> List[Tuple[str, str]]:
 
         if not raw_response:
-            return [("open", "")]
+            return []
 
         text = raw_response.replace("\n", ",").strip()
 
@@ -611,7 +619,7 @@ Classify. Output EXACTLY ONE category name."""
                 if not matched:
                     logger.warning("[BRAIN-TASK] Could not parse decision part: '%s'", part[:80])
 
-        return decisions if decisions else [("open", "")]
+        return decisions
 
     def _rule_based_primary(self, msg: str) -> str:
         m = (msg or "").strip().lower()
@@ -685,7 +693,7 @@ Classify. Output EXACTLY ONE category name."""
         if any(x in m for x in ["search for ", "look up ", "find me ", "google "]) and "youtube" not in m:
             tasks.append("google_search")
 
-        return tasks if tasks else ["open"]
+        return tasks
 
     SITE_MAP = {
         "facebook": "https://www.facebook.com", "instagram": "https://www.instagram.com",
@@ -737,7 +745,7 @@ Classify. Output EXACTLY ONE category name."""
             urls = self._extract_urls(message)
 
             if len(urls) <= 1:
-                return {"message": message, "raw": message, "url": urls[0] if urls else "https://www.google.com"}
+                return {"message": message, "raw": message, "url": urls[0] if urls else ""}
             
             return [{"message": message, "raw": message, "url": u} for u in urls]
         
@@ -818,7 +826,7 @@ Classify. Output EXACTLY ONE category name."""
 
                 break
 
-        return urls if urls else ["https://www.google.com"]
+        return urls
 
     def _extract_play_query(self, msg: str) -> str:
 

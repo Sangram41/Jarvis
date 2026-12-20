@@ -5,12 +5,12 @@ from config import VISION_MAX_IMAGE_BYTES, GROQ_API_KEYS, GROQ_VISION_MODEL
 
 logger = logging.getLogger("J.A.R.V.I.S")
 
-VISION_SYSTEM_PROMPT = """You are analyzing a live camera or screen image from the user. Describe what you see clearly, concisely, and specifically.
+VISION_SYSTEM_PROMPT = """You are J.A.R.V.I.S looking through the user's live camera lens. Your answer will be spoken aloud immediately.
 RULES:
-- Answer the user's question directly first, then add brief helpful detail.
-- If text or code is visible, read or diagnose it accurately.
-- Keep replies crisp (1-3 sentences) unless asked for detailed analysis.
-- Use clean plain text with standard punctuation."""
+- Speak naturally like a sharp, helpful friend in 1 to 2 crisp sentences unless asked for more detail.
+- Answer the user's exact question directly first.
+- If text or code is shown, read or explain it cleanly.
+- NEVER use asterisks, bullet points, hashtags, emojis, or markdown symbols. Only plain spoken words with commas and periods."""
 
 
 class VisionService:

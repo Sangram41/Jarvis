@@ -1,6 +1,6 @@
-const CACHE_NAME = 'jarvis-stark-v4.0';
+const CACHE_NAME = 'jarvis-cosmic-v5.0';
 const SHELL_ASSETS = [
-  '/', '/index.html', '/style.css?v=4.0', '/script.js?v=4.0', '/orb.js?v=4.0',
+  '/', '/index.html', '/style.css?v=5.0', '/script.js?v=5.0', '/galaxy-orb.js?v=5.0',
   '/viewer.html', '/manifest.json', '/icon.svg',
   '/fonts/doto.woff2', '/fonts/martian-mono.woff2'
 ];
